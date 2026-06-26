@@ -1,0 +1,23 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+
+# Environment
+.env
+
+# VS Code
+.vscode/
+
+# Build
+dist/
+
+# Logs
+*.log
+
+# ML
+*.pkl
+*.joblib
