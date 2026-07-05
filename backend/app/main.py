@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database import engine, Base
+from app.database import engine, Base, SessionLocal
 from app.routers.worker import router as worker_router
+from app.routers.auth import router as auth_router
+from app.crud.user import seed_demo_users
 
 # Automatically create database tables (if they don't exist)
 Base.metadata.create_all(bind=engine)
@@ -28,7 +30,16 @@ app.add_middleware(
 )
 
 # Register routers
+app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 app.include_router(worker_router, prefix="/workers", tags=["Workers"])
+
+@app.on_event("startup")
+def startup_event():
+    db = SessionLocal()
+    try:
+        seed_demo_users(db)
+    finally:
+        db.close()
 
 @app.get("/")
 def home():
