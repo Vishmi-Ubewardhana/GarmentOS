@@ -66,6 +66,9 @@ function App() {
   const [loginError, setLoginError] = useState<string | null>(null)
   const [loginLoading, setLoginLoading] = useState(false)
 
+  // Active Navigation Tab
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance'>('workers')
+
   // Worker registry state
   const [workers, setWorkers] = useState<Worker[]>([])
   const [loading, setLoading] = useState(false)
@@ -85,6 +88,35 @@ function App() {
   const [selectedWorkerId, setSelectedWorkerId] = useState<number | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  // Attendance state
+  const [attendanceList, setAttendanceList] = useState<any[]>([])
+  const [attendanceLoading, setAttendanceLoading] = useState(false)
+  const [attendanceError, setAttendanceError] = useState<string | null>(null)
+  
+  // Attendance filters
+  const [attendanceSearch, setAttendanceSearch] = useState('')
+  const [attendanceDateFilter, setAttendanceDateFilter] = useState(new Date().toISOString().split('T')[0])
+  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState('')
+
+  // Attendance Modals
+  const [isAddAttendanceOpen, setIsAddAttendanceOpen] = useState(false)
+  const [isEditAttendanceOpen, setIsEditAttendanceOpen] = useState(false)
+  const [isDeleteAttendanceOpen, setIsDeleteAttendanceOpen] = useState(false)
+
+  // Attendance active form states
+  const [attendanceForm, setAttendanceForm] = useState({
+    worker_id: '',
+    date: new Date().toISOString().split('T')[0],
+    check_in: '08:00',
+    check_out: '17:00',
+    status: 'present',
+    overtime_hours: '0.00',
+    note: ''
+  })
+  const [selectedAttendanceId, setSelectedAttendanceId] = useState<string | null>(null)
+  const [attendanceSubmitting, setAttendanceSubmitting] = useState(false)
+  const [attendanceSubmitError, setAttendanceSubmitError] = useState<string | null>(null)
 
   // Setup Axios Auth Header
   useEffect(() => {
@@ -131,6 +163,98 @@ function App() {
       return () => clearTimeout(delayDebounce)
     }
   }, [searchTerm, selectedDept, token, userRole])
+
+  // Fetch Attendance Records
+  const fetchAttendance = async () => {
+    if (!token) return
+    setAttendanceLoading(true)
+    setAttendanceError(null)
+    try {
+      const params: any = {}
+      if (attendanceSearch) params.search = attendanceSearch
+      if (attendanceDateFilter) params.date = attendanceDateFilter
+      if (attendanceStatusFilter) params.status = attendanceStatusFilter
+      
+      const response = await axios.get<any[]>('http://localhost:8000/attendance/', { params })
+      setAttendanceList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        handleLogout()
+      } else {
+        setAttendanceError(err.response?.data?.detail || 'Could not fetch attendance records.')
+      }
+    } finally {
+      setAttendanceLoading(false)
+    }
+  }
+
+  // Trigger attendance fetch when filters or token change
+  useEffect(() => {
+    if (token && activeTab === 'attendance') {
+      const delayDebounce = setTimeout(() => {
+        fetchAttendance()
+      }, 300)
+      return () => clearTimeout(delayDebounce)
+    }
+  }, [attendanceSearch, attendanceDateFilter, attendanceStatusFilter, token, activeTab])
+
+  // If workers are loaded for registry, also ensure they are loaded when starting log modal
+  useEffect(() => {
+    if (token && activeTab === 'attendance' && userRole !== 'store_keeper' && workers.length === 0) {
+      fetchWorkers()
+    }
+  }, [activeTab, token])
+
+  // Handle Attendance Form submission
+  const handleAttendanceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setAttendanceSubmitting(true)
+    setAttendanceSubmitError(null)
+    try {
+      const payload = {
+        worker_id: parseInt(attendanceForm.worker_id),
+        date: attendanceForm.date,
+        check_in: attendanceForm.check_in || null,
+        check_out: attendanceForm.check_out || null,
+        status: attendanceForm.status,
+        overtime_hours: parseFloat(attendanceForm.overtime_hours || '0.00'),
+        note: attendanceForm.note || null
+      }
+
+      if (isEditAttendanceOpen && selectedAttendanceId) {
+        await axios.put(`http://localhost:8000/attendance/${selectedAttendanceId}`, payload)
+      } else {
+        await axios.post('http://localhost:8000/attendance/', payload)
+      }
+
+      setIsAddAttendanceOpen(false)
+      setIsEditAttendanceOpen(false)
+      fetchAttendance()
+    } catch (err: any) {
+      console.error(err)
+      setAttendanceSubmitError(err.response?.data?.detail || 'Error saving attendance record. Please try again.')
+    } finally {
+      setAttendanceSubmitting(false)
+    }
+  }
+
+  // Handle Attendance Delete submission
+  const handleAttendanceDelete = async () => {
+    if (!selectedAttendanceId) return
+    setAttendanceSubmitting(true)
+    setAttendanceSubmitError(null)
+    try {
+      await axios.delete(`http://localhost:8000/attendance/${selectedAttendanceId}`)
+      setIsDeleteAttendanceOpen(false)
+      fetchAttendance()
+    } catch (err: any) {
+      console.error(err)
+      setAttendanceSubmitError(err.response?.data?.detail || 'Error deleting attendance record.')
+    } finally {
+      setAttendanceSubmitting(false)
+    }
+  }
 
   // Handle Login Submit
   const handleLogin = async (e: React.FormEvent) => {
@@ -418,24 +542,41 @@ function App() {
 
           {/* Navigation Links */}
           <nav className="p-4 space-y-1">
-            <a href="#" className="flex items-center gap-3 px-4 py-3 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50 transition-all duration-200">
+            <button
+              onClick={() => setActiveTab('dashboard')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'dashboard'
+                  ? 'bg-zinc-800 text-zinc-100'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4zM14 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2v-4z" /></svg>
               Dashboard
-            </a>
+            </button>
             
-            <a href="#" className={`flex items-center gap-3 px-4 py-3 rounded-lg border font-medium ${
-              isBlocked
-                ? 'text-zinc-600 border-transparent cursor-not-allowed'
-                : 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border-violet-500/20 text-violet-400'
-            }`}>
+            <button
+              onClick={() => setActiveTab('workers')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'workers'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
               Workers Registry {isBlocked && <span className="text-[9px] bg-rose-500/10 border border-rose-500/20 px-1 rounded text-rose-400 ml-auto">lock</span>}
-            </a>
+            </button>
 
-            <a href="#" className="flex items-center gap-3 px-4 py-3 rounded-lg text-zinc-650 cursor-not-allowed">
+            <button
+              onClick={() => setActiveTab('attendance')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'attendance'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-              Attendance <span className="text-[10px] bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-600 ml-auto">lock</span>
-            </a>
+              Attendance
+            </button>
 
             <a href="#" className="flex items-center gap-3 px-4 py-3 rounded-lg text-zinc-650 cursor-not-allowed">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
@@ -469,7 +610,9 @@ function App() {
       <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         {/* Top Header */}
         <header className="h-16 border-b border-zinc-850 bg-zinc-900/30 flex items-center justify-between px-8 sticky top-0 backdrop-blur-md z-10">
-          <h1 className="text-xl font-bold tracking-tight text-white m-0 py-0">Workers Registry</h1>
+          <h1 className="text-xl font-bold tracking-tight text-white m-0 py-0">
+            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : 'Attendance Management'}
+          </h1>
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2 text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/15">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
@@ -479,211 +622,593 @@ function App() {
         </header>
 
         {/* Content Body */}
-        {isBlocked ? (
-          // BLOCKED SCREEN FOR STORE KEEPER
-          <div className="flex-1 p-8 flex flex-col items-center justify-center max-w-3xl mx-auto text-center space-y-6">
-            <div className="w-16 h-16 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/10 flex items-center justify-center">
-              <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m0-8V7m0 10V5m9 3H3m12 0v10m-6 0V8" /></svg>
+        {activeTab === 'workers' && (
+          isBlocked ? (
+            // BLOCKED SCREEN FOR STORE KEEPER
+            <div className="flex-1 p-8 flex flex-col items-center justify-center max-w-3xl mx-auto text-center space-y-6">
+              <div className="w-16 h-16 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/10 flex items-center justify-center">
+                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m0-8V7m0 10V5m9 3H3m12 0v10m-6 0V8" /></svg>
+              </div>
+              <div className="space-y-2">
+                <h2 className="text-xl font-bold text-white m-0">Access Restricted</h2>
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  Your account role (<strong>store_keeper</strong>) does not have permissions to access the Workers Registry module. 
+                  This module is restricted to HR Officers, Managers, and Supervisors. Please contact your administrator if you believe this is in error.
+                </p>
+              </div>
+              <button
+                onClick={handleLogout}
+                className="px-5 py-2.5 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-sm font-semibold text-zinc-300 transition-colors cursor-pointer"
+              >
+                Sign in with another account
+              </button>
             </div>
-            <div className="space-y-2">
-              <h2 className="text-xl font-bold text-white m-0">Access Restricted</h2>
-              <p className="text-sm text-zinc-400 leading-relaxed">
-                Your account role (<strong>store_keeper</strong>) does not have permissions to access the Workers Registry module. 
-                This module is restricted to HR Officers, Managers, and Supervisors. Please contact your administrator if you believe this is in error.
-              </p>
-            </div>
-            <button
-              onClick={handleLogout}
-              className="px-5 py-2.5 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-sm font-semibold text-zinc-300 transition-colors cursor-pointer"
-            >
-              Sign in with another account
-            </button>
-          </div>
-        ) : (
-          // WORKER REGISTRY VIEW FOR AUTHORIZED USERS
-          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto">
-            {/* Error Alert */}
-            {error && (
-              <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-start gap-3 text-rose-400 text-sm">
-                <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                <div>
-                  <span className="font-semibold block">Error Fetching Data</span>
-                  <span>{error}</span>
-                  <button onClick={fetchWorkers} className="underline block mt-2 text-rose-300 hover:text-white transition-colors">
-                    Try Reconnecting
-                  </button>
+          ) : (
+            // WORKER REGISTRY VIEW FOR AUTHORIZED USERS
+            <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto">
+              {/* Error Alert */}
+              {error && (
+                <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-start gap-3 text-rose-400 text-sm">
+                  <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  <div>
+                    <span className="font-semibold block">Error Fetching Data</span>
+                    <span>{error}</span>
+                    <button onClick={fetchWorkers} className="underline block mt-2 text-rose-300 hover:text-white transition-colors">
+                      Try Reconnecting
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Quick Metrics */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* Headcount */}
+                <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                  <div className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Total Headcount</span>
+                    <span className="text-3xl font-bold text-white tracking-tight">{workers.length}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/10">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                  </div>
+                </div>
+
+                {/* Active */}
+                <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                  <div className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Active Status</span>
+                    <span className="text-3xl font-bold text-white tracking-tight">{activeCount}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  </div>
+                </div>
+
+                {/* Salary */}
+                <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                  <div className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Average Basic Salary</span>
+                    <span className="text-3xl font-bold text-white tracking-tight">${averageSalary}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  </div>
                 </div>
               </div>
-            )}
 
+              {/* Actions toolbar */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-zinc-900 p-4 rounded-2xl border border-zinc-800">
+                <div className="flex-1 flex flex-col sm:flex-row gap-3">
+                  <div className="relative flex-1">
+                    <svg className="w-4 h-4 text-zinc-500 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                    <input
+                      type="text"
+                      placeholder="Search workers by name or ID..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <select
+                    value={selectedDept}
+                    onChange={(e) => setSelectedDept(e.target.value)}
+                    className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-300 focus:outline-none focus:border-violet-500"
+                  >
+                    <option value="">All Departments</option>
+                    <option value="Sewing">Sewing</option>
+                    <option value="Cutting">Cutting</option>
+                    <option value="QA">QA</option>
+                    <option value="Finishing">Finishing</option>
+                    <option value="Packing">Packing</option>
+                    <option value="Administration">Administration</option>
+                  </select>
+                </div>
+
+                {userRole !== 'supervisor' && (
+                  <button
+                    onClick={() => {
+                      setFormData(initialFormState)
+                      setSelectedWorkerId(null)
+                      setSubmitError(null)
+                      setIsAddModalOpen(true)
+                    }}
+                    className="flex items-center justify-center gap-2 px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-sm font-semibold text-white rounded-xl shadow-lg shadow-violet-500/10 cursor-pointer transition-all duration-150 active:scale-[0.98]"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                    Add Worker
+                  </button>
+                )}
+              </div>
+
+              {/* Workers Table */}
+              <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-sm text-zinc-400">
+                    <thead className="bg-zinc-950 text-xs font-semibold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                      <tr>
+                        <th className="px-6 py-4">Employee</th>
+                        <th className="px-6 py-4">Department & Role</th>
+                        <th className="px-6 py-4">Phone</th>
+                        <th className="px-6 py-4">Join Date</th>
+                        <th className="px-6 py-4">Salary</th>
+                        <th className="px-6 py-4">Status</th>
+                        {userRole !== 'supervisor' && <th className="px-6 py-4 text-right">Actions</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-850">
+                      {loading ? (
+                        <tr>
+                          <td colSpan={7} className="px-6 py-10 text-center text-zinc-500">
+                            <span className="inline-block w-6 h-6 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                            Loading workers...
+                          </td>
+                        </tr>
+                      ) : workers.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-6 py-10 text-center text-zinc-500">
+                            No worker records found.
+                          </td>
+                        </tr>
+                      ) : (
+                        workers.map((worker) => (
+                          <tr key={worker.worker_id} className="hover:bg-zinc-850/30 transition-colors">
+                            <td className="px-6 py-4 font-medium text-white">
+                              <div className="flex items-center gap-3">
+                                <div className="w-9 h-9 rounded-full bg-violet-600/10 border border-violet-500/10 flex items-center justify-center font-semibold text-violet-400 text-xs">
+                                  {worker.first_name.charAt(0)}{worker.last_name.charAt(0)}
+                                </div>
+                                <div className="flex flex-col">
+                                  <span className="text-zinc-200 font-semibold">{worker.first_name} {worker.last_name}</span>
+                                  <span className="text-zinc-500 text-xs">{worker.employee_no}</span>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 text-zinc-300">
+                              <div className="flex flex-col">
+                                <span>{worker.designation}</span>
+                                <span className="text-zinc-500 text-xs">{worker.department}</span>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 text-zinc-300">{worker.phone}</td>
+                            <td className="px-6 py-4 text-zinc-350">{worker.join_date}</td>
+                            <td className="px-6 py-4 text-zinc-300">${worker.salary.toLocaleString()}</td>
+                            <td className="px-6 py-4">
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                                worker.status === 'Active'
+                                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                  : 'bg-zinc-850 text-zinc-500 border-zinc-800'
+                              }`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${worker.status === 'Active' ? 'bg-emerald-500' : 'bg-zinc-650'}`}></span>
+                                {worker.status}
+                              </span>
+                            </td>
+                            {userRole !== 'supervisor' && (
+                              <td className="px-6 py-4 text-right">
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    onClick={() => {
+                                      setFormData({
+                                        employee_no: worker.employee_no,
+                                        first_name: worker.first_name,
+                                        last_name: worker.last_name,
+                                        gender: worker.gender,
+                                        date_of_birth: worker.date_of_birth,
+                                        phone: worker.phone,
+                                        email: worker.email || '',
+                                        address: worker.address,
+                                        department: worker.department,
+                                        designation: worker.designation,
+                                        salary: worker.salary.toString(),
+                                        join_date: worker.join_date,
+                                        status: worker.status
+                                      })
+                                      setSelectedWorkerId(worker.worker_id)
+                                      setSubmitError(null)
+                                      setIsEditModalOpen(true)
+                                    }}
+                                    className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                                    title="Edit Profile"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      setSelectedWorkerId(worker.worker_id)
+                                      setIsDeleteModalOpen(true)
+                                    }}
+                                    className="p-1.5 text-zinc-550 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg cursor-pointer transition-colors"
+                                    title="Delete Worker"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                  </button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )
+        )}
+
+        {/* Dashboard Tab View */}
+        {activeTab === 'dashboard' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto">
             {/* Quick Metrics */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
               {/* Headcount */}
               <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
                 <div className="space-y-1">
                   <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Total Headcount</span>
-                  <span className="text-3xl font-bold text-white tracking-tight">{workers.length}</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">{workers.length || '0'}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/10">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
                 </div>
               </div>
 
-              {/* Active */}
+              {/* Active Workers */}
               <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
                 <div className="space-y-1">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Active Status</span>
-                  <span className="text-3xl font-bold text-white tracking-tight">{activeCount}</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Active Employees</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">
+                    {workers.filter(w => w.status === 'Active').length}
+                  </span>
                 </div>
                 <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 </div>
               </div>
 
-              {/* Salary */}
+              {/* Salary Spent */}
               <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
                 <div className="space-y-1">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Average Basic Salary</span>
-                  <span className="text-3xl font-bold text-white tracking-tight">${averageSalary}</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Estimated Monthly Budget</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">
+                    ${workers.reduce((acc, w) => acc + w.salary, 0).toLocaleString()}
+                  </span>
                 </div>
                 <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 </div>
               </div>
+
+              {/* Departments count */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Departments</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">
+                    {new Set(workers.map(w => w.department)).size || '0'}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+                </div>
+              </div>
             </div>
 
-            {/* Actions toolbar */}
-            <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-2xl flex flex-col md:flex-row gap-4 items-center justify-between">
-              {/* Search input and department filtering */}
-              <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-1">
-                <div className="relative flex-1 max-w-md">
-                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            {/* Visual Welcome Board */}
+            <div className="p-8 rounded-3xl bg-gradient-to-r from-violet-900/40 via-indigo-900/20 to-zinc-900 border border-violet-850/30 flex flex-col md:flex-row items-center justify-between gap-6">
+              <div className="space-y-2">
+                <h2 className="text-2xl font-bold text-white m-0">Welcome to GarmentOS Dashboard</h2>
+                <p className="text-zinc-400 text-sm max-w-xl">
+                  Real-time factory floor automation and personnel management. Quick access to daily attendance, staff registries, and financial tracking metrics. Select a section on the left menu to get started.
+                </p>
+              </div>
+              <div className="flex gap-4">
+                <button
+                  onClick={() => setActiveTab('attendance')}
+                  className="px-5 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white shadow-lg shadow-violet-500/15 cursor-pointer transition-colors"
+                >
+                  Manage Attendance
+                </button>
+                <button
+                  onClick={() => setActiveTab('workers')}
+                  className="px-5 py-3 rounded-xl border border-zinc-800 hover:bg-zinc-800 text-sm font-semibold text-zinc-300 transition-colors cursor-pointer"
+                >
+                  View Employees
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Attendance Tab View */}
+        {activeTab === 'attendance' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto">
+            {/* Error Alert */}
+            {attendanceError && (
+              <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-start gap-3 text-rose-400 text-sm">
+                <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <div>
+                  <span className="font-semibold block">Error Fetching Data</span>
+                  <span>{attendanceError}</span>
+                  <button onClick={fetchAttendance} className="underline block mt-2 text-rose-300 hover:text-white transition-colors">
+                    Try Reconnecting
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Dynamic Dashboard Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+              {/* Present */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Present</span>
+                  <span className="text-3xl font-bold text-emerald-400 tracking-tight">
+                    {attendanceList.filter(a => a.status === 'present').length}
                   </span>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                </div>
+              </div>
+
+              {/* Absent */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Absent</span>
+                  <span className="text-3xl font-bold text-rose-400 tracking-tight">
+                    {attendanceList.filter(a => a.status === 'absent').length}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/10">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                </div>
+              </div>
+
+              {/* Leave */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">On Leave</span>
+                  <span className="text-3xl font-bold text-blue-400 tracking-tight">
+                    {attendanceList.filter(a => a.status === 'leave').length}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/10">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                </div>
+              </div>
+
+              {/* Half Day */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Half Day / Late</span>
+                  <span className="text-3xl font-bold text-amber-400 tracking-tight">
+                    {attendanceList.filter(a => a.status === 'half-day' || a.status === 'late').length}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                </div>
+              </div>
+            </div>
+
+            {/* Attendance Actions toolbar */}
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-zinc-900 p-4 rounded-2xl border border-zinc-800">
+              <div className="flex-1 flex flex-col md:flex-row gap-3">
+                {/* Search */}
+                <div className="relative flex-1">
+                  <svg className="w-4 h-4 text-zinc-500 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                   <input
                     type="text"
-                    placeholder="Search by name, employee code, role..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-violet-500 transition-colors"
+                    placeholder="Search by worker name or employee no..."
+                    value={attendanceSearch}
+                    onChange={(e) => setAttendanceSearch(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
                   />
                 </div>
-                
+
+                {/* Date Filter */}
+                <input
+                  type="date"
+                  value={attendanceDateFilter}
+                  onChange={(e) => setAttendanceDateFilter(e.target.value)}
+                  className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-300 focus:outline-none focus:border-violet-500"
+                />
+
+                {/* Status Filter */}
                 <select
-                  value={selectedDept}
-                  onChange={(e) => setSelectedDept(e.target.value)}
-                  className="py-2 pl-3 pr-8 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-300 focus:outline-none focus:border-violet-500 transition-colors"
+                  value={attendanceStatusFilter}
+                  onChange={(e) => setAttendanceStatusFilter(e.target.value)}
+                  className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-300 focus:outline-none focus:border-violet-500"
                 >
-                  <option value="">All Departments</option>
-                  <option value="Sewing">Sewing</option>
-                  <option value="Cutting">Cutting</option>
-                  <option value="QA">QA</option>
-                  <option value="Finishing">Finishing</option>
-                  <option value="Packing">Packing</option>
-                  <option value="Administration">Administration</option>
+                  <option value="">All Statuses</option>
+                  <option value="present">Present</option>
+                  <option value="absent">Absent</option>
+                  <option value="late">Late</option>
+                  <option value="half-day">Half Day</option>
+                  <option value="leave">Leave</option>
                 </select>
               </div>
 
-              {/* Add New Worker Button (Hidden for Read-Only roles like supervisor) */}
-              {canEdit && (
+              <div className="flex gap-2 shrink-0">
+                {/* Export CSV button */}
                 <button
-                  onClick={openAddModal}
-                  className="w-full md:w-auto shrink-0 flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                  onClick={() => {
+                    const headers = ['Employee No', 'Name', 'Date', 'Check In', 'Check Out', 'Status', 'Overtime Hours', 'Note']
+                    const rows = attendanceList.map(record => [
+                      record.worker?.employee_no || 'N/A',
+                      `${record.worker?.first_name || ''} ${record.worker?.last_name || ''}`,
+                      record.date,
+                      record.check_in || 'N/A',
+                      record.check_out || 'N/A',
+                      record.status,
+                      record.overtime_hours || '0.00',
+                      record.note || ''
+                    ])
+
+                    const csvContent = "data:text/csv;charset=utf-8," 
+                      + [headers.join(','), ...rows.map(e => e.map(val => `"${val.toString().replace(/"/g, '""')}"`).join(','))].join('\n')
+
+                    const encodedUri = encodeURI(csvContent)
+                    const link = document.createElement("a")
+                    link.setAttribute("href", encodedUri)
+                    link.setAttribute("download", `attendance_export_${attendanceDateFilter || 'all'}.csv`)
+                    document.body.appendChild(link)
+                    link.click()
+                    document.body.removeChild(link)
+                  }}
+                  disabled={attendanceList.length === 0}
+                  className="flex items-center justify-center gap-2 px-4 py-2 border border-zinc-800 hover:bg-zinc-800 disabled:opacity-50 text-sm font-semibold text-zinc-300 rounded-xl transition-all cursor-pointer"
                 >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
-                  Add New Employee
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                  Export CSV
                 </button>
-              )}
+
+                {userRole !== 'store_keeper' && (
+                  <button
+                    onClick={() => {
+                      setAttendanceForm({
+                        worker_id: workers.length > 0 ? workers[0].worker_id.toString() : '',
+                        date: new Date().toISOString().split('T')[0],
+                        check_in: '08:00',
+                        check_out: '17:00',
+                        status: 'present',
+                        overtime_hours: '0.00',
+                        note: ''
+                      })
+                      setSelectedAttendanceId(null)
+                      setAttendanceSubmitError(null)
+                      setIsAddAttendanceOpen(true)
+                    }}
+                    className="flex items-center justify-center gap-2 px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-sm font-semibold text-white rounded-xl shadow-lg shadow-violet-500/10 cursor-pointer transition-all duration-150 active:scale-[0.98]"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                    Log Attendance
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Workers Table */}
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl">
+            {/* Attendance Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-zinc-850/50 border-b border-zinc-800/80 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                      <th className="px-6 py-4">Employee Code</th>
-                      <th className="px-6 py-4">Full Name</th>
-                      <th className="px-6 py-4">Dept / Designation</th>
-                      <th className="px-6 py-4">Salary</th>
-                      <th className="px-6 py-4">Join Date</th>
+                <table className="w-full border-collapse text-left text-sm text-zinc-400">
+                  <thead className="bg-zinc-950 text-xs font-semibold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">Worker</th>
+                      <th className="px-6 py-4">Date</th>
+                      <th className="px-6 py-4">Check In</th>
+                      <th className="px-6 py-4">Check Out</th>
+                      <th className="px-6 py-4">Overtime (Hrs)</th>
                       <th className="px-6 py-4">Status</th>
-                      {canEdit && <th className="px-6 py-4 text-right">Actions</th>}
+                      <th className="px-6 py-4">Notes</th>
+                      {userRole !== 'store_keeper' && <th className="px-6 py-4 text-right">Actions</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-850/40 text-sm text-zinc-300">
-                    {loading ? (
-                      Array.from({ length: 3 }).map((_, i) => (
-                        <tr key={i} className="animate-pulse">
-                          <td className="px-6 py-4"><div className="h-4 bg-zinc-800 rounded w-16"></div></td>
-                          <td className="px-6 py-4"><div className="h-4 bg-zinc-800 rounded w-36"></div></td>
-                          <td className="px-6 py-4"><div className="h-4 bg-zinc-800 rounded w-28"></div></td>
-                          <td className="px-6 py-4"><div className="h-4 bg-zinc-800 rounded w-16"></div></td>
-                          <td className="px-6 py-4"><div className="h-4 bg-zinc-800 rounded w-24"></div></td>
-                          <td className="px-6 py-4"><div className="h-5 bg-zinc-800 rounded-full w-12"></div></td>
-                          {canEdit && <td className="px-6 py-4 text-right"><div className="h-8 bg-zinc-800 rounded ml-auto w-24"></div></td>}
-                        </tr>
-                      ))
-                    ) : workers.length === 0 ? (
+                  <tbody className="divide-y divide-zinc-850">
+                    {attendanceLoading ? (
                       <tr>
-                        <td colSpan={canEdit ? 7 : 6} className="px-6 py-12 text-center text-zinc-500">
-                          <svg className="w-12 h-12 mx-auto text-zinc-650 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-                          No workers found.
+                        <td colSpan={8} className="px-6 py-10 text-center text-zinc-500">
+                          <span className="inline-block w-6 h-6 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                          Loading records...
+                        </td>
+                      </tr>
+                    ) : attendanceList.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-6 py-10 text-center text-zinc-500">
+                          No attendance records found for this date.
                         </td>
                       </tr>
                     ) : (
-                      workers.map((worker) => (
-                        <tr key={worker.worker_id} className="hover:bg-zinc-800/20 transition-colors group">
-                          <td className="px-6 py-4 font-mono text-zinc-400 font-medium">
-                            {worker.employee_no}
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex flex-col">
-                              <span className="font-semibold text-white group-hover:text-violet-400 transition-colors">
-                                {worker.first_name} {worker.last_name}
-                              </span>
-                              <span className="text-[11px] text-zinc-500">{worker.gender} • {worker.phone}</span>
+                      attendanceList.map((record) => (
+                        <tr key={record.id} className="hover:bg-zinc-850/30 transition-colors">
+                          <td className="px-6 py-4 font-medium text-white">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-violet-600/10 border border-violet-500/10 flex items-center justify-center font-semibold text-violet-400 text-xs capitalize">
+                                {record.worker?.first_name.charAt(0)}{record.worker?.last_name.charAt(0)}
+                              </div>
+                              <div className="flex flex-col">
+                                <span className="text-zinc-200 font-semibold">{record.worker?.first_name} {record.worker?.last_name}</span>
+                                <span className="text-zinc-500 text-xs">{record.worker?.employee_no} • {record.worker?.designation}</span>
+                              </div>
                             </div>
                           </td>
+                          <td className="px-6 py-4 text-zinc-300 font-mono">{record.date}</td>
+                          <td className="px-6 py-4 text-zinc-300 font-mono">{record.check_in ? record.check_in.substring(0, 5) : '-'}</td>
+                          <td className="px-6 py-4 text-zinc-300 font-mono">{record.check_out ? record.check_out.substring(0, 5) : '-'}</td>
+                          <td className="px-6 py-4 text-zinc-300 font-mono">{record.overtime_hours > 0 ? `${record.overtime_hours}` : '-'}</td>
                           <td className="px-6 py-4">
-                            <div className="flex flex-col">
-                              <span className="font-medium text-zinc-200">{worker.department}</span>
-                              <span className="text-[11px] text-zinc-500">{worker.designation}</span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 font-medium text-zinc-200">
-                            ${worker.salary.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                          <td className="px-6 py-4 text-zinc-400 text-xs">
-                            {new Date(worker.join_date).toLocaleDateString('en-US', {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric'
-                            })}
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
-                              worker.status === 'Active'
-                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/15'
-                                : 'bg-zinc-800 text-zinc-400 border border-zinc-700/50'
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border capitalize ${
+                              record.status === 'present'
+                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                : record.status === 'absent'
+                                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                                : record.status === 'leave'
+                                ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                : record.status === 'half-day'
+                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                : 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
                             }`}>
-                              {worker.status}
+                              <span className={`w-1.5 h-1.5 rounded-full ${
+                                record.status === 'present' ? 'bg-emerald-500' :
+                                record.status === 'absent' ? 'bg-rose-500' :
+                                record.status === 'leave' ? 'bg-blue-500' : 'bg-amber-500'
+                              }`}></span>
+                              {record.status}
                             </span>
                           </td>
-                          {canEdit && (
+                          <td className="px-6 py-4 text-zinc-450 text-xs italic truncate max-w-[150px]" title={record.note}>
+                            {record.note || '-'}
+                          </td>
+                          {userRole !== 'store_keeper' && (
                             <td className="px-6 py-4 text-right">
                               <div className="flex items-center justify-end gap-2">
                                 <button
-                                  onClick={() => openEditModal(worker)}
-                                  className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-750 text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors"
-                                  title="Edit"
+                                  onClick={() => {
+                                    setAttendanceForm({
+                                      worker_id: record.worker_id.toString(),
+                                      date: record.date,
+                                      check_in: record.check_in ? record.check_in.substring(0, 5) : '',
+                                      check_out: record.check_out ? record.check_out.substring(0, 5) : '',
+                                      status: record.status,
+                                      overtime_hours: record.overtime_hours.toString(),
+                                      note: record.note || ''
+                                    })
+                                    setSelectedAttendanceId(record.id)
+                                    setAttendanceSubmitError(null)
+                                    setIsEditAttendanceOpen(true)
+                                  }}
+                                  className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                                  title="Edit Attendance"
                                 >
                                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                 </button>
                                 <button
-                                  onClick={() => openDeleteModal(worker.worker_id)}
-                                  className="p-1.5 rounded-lg bg-zinc-800 hover:bg-rose-500/10 text-zinc-400 hover:text-rose-400 border border-transparent hover:border-rose-500/20 cursor-pointer transition-colors"
-                                  title="Delete"
+                                  onClick={() => {
+                                    setSelectedAttendanceId(record.id)
+                                    setAttendanceSubmitError(null)
+                                    setIsDeleteAttendanceOpen(true)
+                                  }}
+                                  className="p-1.5 text-zinc-550 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg cursor-pointer transition-colors"
+                                  title="Delete Record"
                                 >
                                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                 </button>
@@ -1159,6 +1684,185 @@ function App() {
                 className="px-5 py-2 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-colors"
               >
                 {submitting ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Attendance Modal */}
+      {(isAddAttendanceOpen || isEditAttendanceOpen) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">
+                {isEditAttendanceOpen ? 'Edit Attendance Record' : 'Log Daily Attendance'}
+              </h2>
+              <button
+                onClick={() => {
+                  setIsAddAttendanceOpen(false)
+                  setIsEditAttendanceOpen(false)
+                }}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleAttendanceSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                {attendanceSubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {attendanceSubmitError}
+                  </div>
+                )}
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Select Worker *</label>
+                    <select
+                      value={attendanceForm.worker_id}
+                      onChange={(e) => setAttendanceForm({ ...attendanceForm, worker_id: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      disabled={isEditAttendanceOpen}
+                      required
+                    >
+                      <option value="" disabled>-- Select a Worker --</option>
+                      {workers.map(w => (
+                        <option key={w.worker_id} value={w.worker_id}>
+                          {w.first_name} {w.last_name} ({w.employee_no})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Date *</label>
+                    <input
+                      type="date"
+                      value={attendanceForm.date}
+                      onChange={(e) => setAttendanceForm({ ...attendanceForm, date: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      disabled={isEditAttendanceOpen}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Check In Time</label>
+                    <input
+                      type="time"
+                      value={attendanceForm.check_in}
+                      onChange={(e) => setAttendanceForm({ ...attendanceForm, check_in: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Check Out Time</label>
+                    <input
+                      type="time"
+                      value={attendanceForm.check_out}
+                      onChange={(e) => setAttendanceForm({ ...attendanceForm, check_out: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Status *</label>
+                    <select
+                      value={attendanceForm.status}
+                      onChange={(e) => setAttendanceForm({ ...attendanceForm, status: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    >
+                      <option value="present">Present</option>
+                      <option value="absent">Absent</option>
+                      <option value="late">Late</option>
+                      <option value="half-day">Half Day</option>
+                      <option value="leave">Leave</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Overtime Hours</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="12"
+                      value={attendanceForm.overtime_hours}
+                      onChange={(e) => setAttendanceForm({ ...attendanceForm, overtime_hours: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Note / Remarks</label>
+                  <textarea
+                    value={attendanceForm.note}
+                    onChange={(e) => setAttendanceForm({ ...attendanceForm, note: e.target.value })}
+                    placeholder="Enter any attendance notes or leave reasons..."
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    rows={2}
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddAttendanceOpen(false)
+                    setIsEditAttendanceOpen(false)
+                  }}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={attendanceSubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  {attendanceSubmitting ? 'Saving...' : 'Save Record'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Attendance Modal */}
+      {isDeleteAttendanceOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="p-6 space-y-4">
+              <div className="w-12 h-12 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/10 flex items-center justify-center mx-auto">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+              </div>
+              <div className="text-center space-y-2">
+                <h2 className="text-lg font-bold text-white m-0">Confirm Deletion</h2>
+                <p className="text-sm text-zinc-400">
+                  Are you sure you want to delete this attendance record? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            
+            <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+              <button
+                onClick={() => setIsDeleteAttendanceOpen(false)}
+                className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAttendanceDelete}
+                disabled={attendanceSubmitting}
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-colors"
+              >
+                {attendanceSubmitting ? 'Deleting...' : 'Delete Record'}
               </button>
             </div>
           </div>

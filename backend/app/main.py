@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.database import engine, Base, SessionLocal
 from app.routers.worker import router as worker_router
 from app.routers.auth import router as auth_router
+from app.routers.attendance import router as attendance_router
 from app.crud.user import seed_demo_users
 
 # Automatically create database tables (if they don't exist)
@@ -32,6 +33,7 @@ app.add_middleware(
 # Register routers
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 app.include_router(worker_router, prefix="/workers", tags=["Workers"])
+app.include_router(attendance_router, prefix="/attendance", tags=["Attendance"])
 
 @app.on_event("startup")
 def startup_event():
