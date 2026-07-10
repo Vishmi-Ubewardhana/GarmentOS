@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Float, Date, Text, DateTime, text
+from sqlalchemy import Column, String, Integer, Float, Date, Text, DateTime, text, ForeignKey
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.database import Base
@@ -15,14 +15,18 @@ class Worker(Base):
     phone = Column(String(30), nullable=False)
     email = Column(String(100), nullable=True)
     address = Column(Text, nullable=False)
-    department = Column(String(100), nullable=False)  # Sewing, Cutting, QA, etc.
-    designation = Column(String(100), nullable=False)  # Operator, Supervisor, etc.
+    department_id = Column(Integer, ForeignKey("departments.department_id", ondelete="SET NULL"), nullable=True)
+    department = Column(String(100), nullable=False)  # Legacy string field (kept for compatibility)
+    designation_id = Column(Integer, ForeignKey("designations.designation_id", ondelete="RESTRICT"), nullable=True)
+    designation = Column(String(100), nullable=False)  # Legacy string field (kept for compatibility)
     salary = Column(Float, nullable=False)
     join_date = Column(Date, nullable=False)
     status = Column(String(20), nullable=False)  # Active/Inactive
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     # Relationships
+    department_rel = relationship("Department", back_populates="workers")
+    designation_rel = relationship("Designation", back_populates="workers")
     attendance_records = relationship(
         "Attendance",
         back_populates="worker",

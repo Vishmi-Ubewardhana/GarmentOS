@@ -7,6 +7,8 @@ from .production_line import ProductionLine
 from .daily_output import DailyOutput
 from .order import Order
 from .user import User
+from .department import Department
+from .designation import Designation
 
 __all__ = [
     "Supplier",
@@ -18,4 +20,6 @@ __all__ = [
     "DailyOutput",
     "Order",
     "User",
+    "Department",
+    "Designation",
 ]

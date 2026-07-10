@@ -31,6 +31,7 @@ interface WorkerFormState {
   phone: string
   email: string
   address: string
+  department_id: string
   department: string
   designation: string
   salary: string
@@ -47,6 +48,7 @@ const initialFormState: WorkerFormState = {
   phone: '',
   email: '',
   address: '',
+  department_id: '',
   department: 'Sewing',
   designation: 'Operator',
   salary: '',
@@ -67,7 +69,7 @@ function App() {
   const [loginLoading, setLoginLoading] = useState(false)
 
   // Active Navigation Tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance'>('workers')
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance' | 'departments' | 'designations'>('workers')
 
   // Worker registry state
   const [workers, setWorkers] = useState<Worker[]>([])
@@ -117,6 +119,61 @@ function App() {
   const [selectedAttendanceId, setSelectedAttendanceId] = useState<string | null>(null)
   const [attendanceSubmitting, setAttendanceSubmitting] = useState(false)
   const [attendanceSubmitError, setAttendanceSubmitError] = useState<string | null>(null)
+
+  // Department state
+  const [departmentsList, setDepartmentsList] = useState<any[]>([])
+  const [departmentsLoading, setDepartmentsLoading] = useState(false)
+  const [departmentsError, setDepartmentsError] = useState<string | null>(null)
+
+  // Department filters
+  const [departmentSearch, setDepartmentSearch] = useState('')
+  const [departmentActiveFilter, setDepartmentActiveFilter] = useState('')
+
+  // Department Modals
+  const [isAddDepartmentOpen, setIsAddDepartmentOpen] = useState(false)
+  const [isEditDepartmentOpen, setIsEditDepartmentOpen] = useState(false)
+  const [isDeleteDepartmentOpen, setIsDeleteDepartmentOpen] = useState(false)
+
+  // Department active form states
+  const [departmentForm, setDepartmentForm] = useState({
+    department_name: '',
+    department_code: '',
+    description: '',
+    manager_name: '',
+    location: '',
+    is_active: true
+  })
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState<number | null>(null)
+  const [departmentSubmitting, setDepartmentSubmitting] = useState(false)
+  const [departmentSubmitError, setDepartmentSubmitError] = useState<string | null>(null)
+
+  // Designation state
+  const [designationsList, setDesignationsList] = useState<any[]>([])
+  const [designationsLoading, setDesignationsLoading] = useState(false)
+  const [designationsError, setDesignationsError] = useState<string | null>(null)
+
+  // Designation filters
+  const [designationSearch, setDesignationSearch] = useState('')
+  const [designationDeptFilter, setDesignationDeptFilter] = useState('')
+
+  // Designation Modals
+  const [isAddDesignationOpen, setIsAddDesignationOpen] = useState(false)
+  const [isEditDesignationOpen, setIsEditDesignationOpen] = useState(false)
+  const [isDeleteDesignationOpen, setIsDeleteDesignationOpen] = useState(false)
+
+  // Designation active form states
+  const [designationForm, setDesignationForm] = useState({
+    designation_name: '',
+    designation_code: '',
+    department_id: '',
+    basic_salary: '',
+    overtime_rate: '',
+    description: '',
+    is_active: true
+  })
+  const [selectedDesignationId, setSelectedDesignationId] = useState<number | null>(null)
+  const [designationSubmitting, setDesignationSubmitting] = useState(false)
+  const [designationSubmitError, setDesignationSubmitError] = useState<string | null>(null)
 
   // Setup Axios Auth Header
   useEffect(() => {
@@ -256,6 +313,172 @@ function App() {
     }
   }
 
+  // Fetch Departments
+  const fetchDepartments = async () => {
+    if (!token) return
+    setDepartmentsLoading(true)
+    setDepartmentsError(null)
+    try {
+      const params: any = {}
+      if (departmentSearch) params.search = departmentSearch
+      
+      const response = await axios.get<any[]>('http://localhost:8000/departments/', { params })
+      setDepartmentsList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        handleLogout()
+      } else {
+        setDepartmentsError(err.response?.data?.detail || 'Could not fetch departments.')
+      }
+    } finally {
+      setDepartmentsLoading(false)
+    }
+  }
+
+  // Fetch departments when search or tab changes
+  useEffect(() => {
+    if (token && (activeTab === 'departments' || activeTab === 'workers')) {
+      const delayDebounce = setTimeout(() => {
+        fetchDepartments()
+      }, 300)
+      return () => clearTimeout(delayDebounce)
+    }
+  }, [departmentSearch, token, activeTab])
+
+  // Handle Department Form submit
+  const handleDepartmentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setDepartmentSubmitting(true)
+    setDepartmentSubmitError(null)
+    try {
+      const payload = {
+        department_name: departmentForm.department_name,
+        department_code: departmentForm.department_code,
+        description: departmentForm.description || null,
+        manager_name: departmentForm.manager_name || null,
+        location: departmentForm.location || null,
+        is_active: departmentForm.is_active
+      }
+
+      if (isEditDepartmentOpen && selectedDepartmentId !== null) {
+        await axios.put(`http://localhost:8000/departments/${selectedDepartmentId}`, payload)
+      } else {
+        await axios.post('http://localhost:8000/departments/', payload)
+      }
+
+      setIsAddDepartmentOpen(false)
+      setIsEditDepartmentOpen(false)
+      fetchDepartments()
+    } catch (err: any) {
+      console.error(err)
+      setDepartmentSubmitError(err.response?.data?.detail || 'Error saving department. Please check details.')
+    } finally {
+      setDepartmentSubmitting(false)
+    }
+  }
+
+  // Handle Department Delete submit
+  const handleDepartmentDelete = async () => {
+    if (selectedDepartmentId === null) return
+    setDepartmentSubmitting(true)
+    setDepartmentSubmitError(null)
+    try {
+      await axios.delete(`http://localhost:8000/departments/${selectedDepartmentId}`)
+      setIsDeleteDepartmentOpen(false)
+      fetchDepartments()
+    } catch (err: any) {
+      console.error(err)
+      setDepartmentSubmitError(err.response?.data?.detail || 'Error deleting department. Ensure no workers are assigned.')
+    } finally {
+      setDepartmentSubmitting(false)
+    }
+  }
+
+  // Fetch Designations
+  const fetchDesignations = async () => {
+    if (!token) return
+    setDesignationsLoading(true)
+    setDesignationsError(null)
+    try {
+      const params: any = {}
+      if (designationSearch) params.search = designationSearch
+      if (designationDeptFilter) params.department_id = parseInt(designationDeptFilter)
+      
+      const response = await axios.get<any[]>('http://localhost:8000/designations/', { params })
+      setDesignationsList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        handleLogout()
+      } else {
+        setDesignationsError(err.response?.data?.detail || 'Could not fetch designations.')
+      }
+    } finally {
+      setDesignationsLoading(false)
+    }
+  }
+
+  // Fetch designations when filters or tab changes
+  useEffect(() => {
+    if (token && (activeTab === 'designations' || activeTab === 'workers')) {
+      const delayDebounce = setTimeout(() => {
+        fetchDesignations()
+      }, 300)
+      return () => clearTimeout(delayDebounce)
+    }
+  }, [designationSearch, designationDeptFilter, token, activeTab])
+
+  // Handle Designation Form submit
+  const handleDesignationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setDesignationSubmitting(true)
+    setDesignationSubmitError(null)
+    try {
+      const payload = {
+        designation_name: designationForm.designation_name,
+        designation_code: designationForm.designation_code,
+        department_id: parseInt(designationForm.department_id),
+        basic_salary: parseFloat(designationForm.basic_salary),
+        overtime_rate: parseFloat(designationForm.overtime_rate),
+        description: designationForm.description || null,
+        is_active: designationForm.is_active
+      }
+
+      if (isEditDesignationOpen && selectedDesignationId !== null) {
+        await axios.put(`http://localhost:8000/designations/${selectedDesignationId}`, payload)
+      } else {
+        await axios.post('http://localhost:8000/designations/', payload)
+      }
+
+      setIsAddDesignationOpen(false)
+      setIsEditDesignationOpen(false)
+      fetchDesignations()
+    } catch (err: any) {
+      console.error(err)
+      setDesignationSubmitError(err.response?.data?.detail || 'Error saving designation. Please check details.')
+    } finally {
+      setDesignationSubmitting(false)
+    }
+  }
+
+  // Handle Designation Delete submit
+  const handleDesignationDelete = async () => {
+    if (selectedDesignationId === null) return
+    setDesignationSubmitting(true)
+    setDesignationSubmitError(null)
+    try {
+      await axios.delete(`http://localhost:8000/designations/${selectedDesignationId}`)
+      setIsDeleteDesignationOpen(false)
+      fetchDesignations()
+    } catch (err: any) {
+      console.error(err)
+      setDesignationSubmitError(err.response?.data?.detail || 'Error deleting designation. Ensure no workers are assigned.')
+    } finally {
+      setDesignationSubmitting(false)
+    }
+  }
+
   // Handle Login Submit
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -367,6 +590,7 @@ function App() {
     try {
       await axios.post(API_BASE_URL, {
         ...formData,
+        department_id: formData.department_id ? parseInt(formData.department_id) : null,
         email: formData.email || null,
         salary: parseFloat(formData.salary)
       })
@@ -388,6 +612,7 @@ function App() {
     try {
       await axios.put(`${API_BASE_URL}/${selectedWorkerId}`, {
         ...formData,
+        department_id: formData.department_id ? parseInt(formData.department_id) : null,
         email: formData.email || null,
         salary: parseFloat(formData.salary)
       })
@@ -574,8 +799,32 @@ function App() {
                   : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
               }`}
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2-2v12a2 2 0 002 2z" /></svg>
               Attendance
+            </button>
+
+            <button
+              onClick={() => setActiveTab('departments')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'departments'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+              Departments
+            </button>
+
+            <button
+              onClick={() => setActiveTab('designations')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'designations'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+              Designations
             </button>
 
             <a href="#" className="flex items-center gap-3 px-4 py-3 rounded-lg text-zinc-650 cursor-not-allowed">
@@ -611,7 +860,7 @@ function App() {
         {/* Top Header */}
         <header className="h-16 border-b border-zinc-850 bg-zinc-900/30 flex items-center justify-between px-8 sticky top-0 backdrop-blur-md z-10">
           <h1 className="text-xl font-bold tracking-tight text-white m-0 py-0">
-            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : 'Attendance Management'}
+            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : activeTab === 'attendance' ? 'Attendance Management' : activeTab === 'departments' ? 'Department Management' : 'Designation Management'}
           </h1>
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2 text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/15">
@@ -817,7 +1066,9 @@ function App() {
                                         phone: worker.phone,
                                         email: worker.email || '',
                                         address: worker.address,
+                                        department_id: (worker as any).department_id ? (worker as any).department_id.toString() : '',
                                         department: worker.department,
+                                        designation_id: (worker as any).designation_id ? (worker as any).designation_id.toString() : '',
                                         designation: worker.designation,
                                         salary: worker.salary.toString(),
                                         join_date: worker.join_date,
@@ -1221,6 +1472,439 @@ function App() {
                   </tbody>
                 </table>
               </div>
+          </div>
+        )}
+
+        {/* Departments Tab View */}
+        {activeTab === 'departments' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto">
+            {/* Error Alert */}
+            {departmentsError && (
+              <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-start gap-3 text-rose-400 text-sm">
+                <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <div>
+                  <span className="font-semibold block">Error Fetching Data</span>
+                  <span>{departmentsError}</span>
+                  <button onClick={fetchDepartments} className="underline block mt-2 text-rose-300 hover:text-white transition-colors">
+                    Try Reconnecting
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Quick Metrics */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Total Departments */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Total Departments</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">{departmentsList.length}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+                </div>
+              </div>
+
+              {/* Active Departments */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Active Status</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">
+                    {departmentsList.filter(d => d.is_active).length}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                </div>
+              </div>
+
+              {/* Total Factory Locations */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Unique Floors/Locations</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">
+                    {new Set(departmentsList.map(d => d.location).filter(Boolean)).size}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                </div>
+              </div>
+            </div>
+
+            {/* Departments Actions toolbar */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-zinc-900 p-4 rounded-2xl border border-zinc-800">
+              <div className="flex-1 flex flex-col sm:flex-row gap-3">
+                {/* Search */}
+                <div className="relative flex-1">
+                  <svg className="w-4 h-4 text-zinc-500 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <input
+                    type="text"
+                    placeholder="Search departments by name, code or manager..."
+                    value={departmentSearch}
+                    onChange={(e) => setDepartmentSearch(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                  />
+                </div>
+
+                {/* Status Filter */}
+                <select
+                  value={departmentActiveFilter}
+                  onChange={(e) => setDepartmentActiveFilter(e.target.value)}
+                  className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-300 focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="active">Active Only</option>
+                  <option value="inactive">Inactive Only</option>
+                </select>
+              </div>
+
+              {userRole !== 'store_keeper' && userRole !== 'supervisor' && (
+                <button
+                  onClick={() => {
+                    setDepartmentForm({
+                      department_name: '',
+                      department_code: '',
+                      description: '',
+                      manager_name: '',
+                      location: '',
+                      is_active: true
+                    })
+                    setSelectedDepartmentId(null)
+                    setDepartmentSubmitError(null)
+                    setIsAddDepartmentOpen(true)
+                  }}
+                  className="flex items-center justify-center gap-2 px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-sm font-semibold text-white rounded-xl shadow-lg shadow-violet-500/10 cursor-pointer transition-all duration-150 active:scale-[0.98]"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                  Add Department
+                </button>
+              )}
+            </div>
+
+            {/* Departments Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm text-zinc-400">
+                  <thead className="bg-zinc-950 text-xs font-semibold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">Department Name</th>
+                      <th className="px-6 py-4">Code</th>
+                      <th className="px-6 py-4">Manager</th>
+                      <th className="px-6 py-4">Location</th>
+                      <th className="px-6 py-4 text-center">Assigned Workers</th>
+                      <th className="px-6 py-4">Status</th>
+                      {userRole !== 'store_keeper' && userRole !== 'supervisor' && <th className="px-6 py-4 text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850">
+                    {departmentsLoading ? (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-10 text-center text-zinc-500">
+                          <span className="inline-block w-6 h-6 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                          Loading departments...
+                        </td>
+                      </tr>
+                    ) : departmentsList.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-10 text-center text-zinc-500">
+                          No departments found.
+                        </td>
+                      </tr>
+                    ) : (
+                      departmentsList
+                        .filter(d => {
+                          if (departmentActiveFilter === 'active') return d.is_active
+                          if (departmentActiveFilter === 'inactive') return !d.is_active
+                          return true
+                        })
+                        .map((dept) => (
+                          <tr key={dept.department_id} className="hover:bg-zinc-850/30 transition-colors">
+                            <td className="px-6 py-4 font-semibold text-white">
+                              <div className="flex flex-col">
+                                <span className="text-zinc-200 font-semibold">{dept.department_name}</span>
+                                <span className="text-zinc-500 text-xs font-normal truncate max-w-[200px]" title={dept.description}>
+                                  {dept.description || 'No description'}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 text-zinc-300 font-mono">{dept.department_code}</td>
+                            <td className="px-6 py-4 text-zinc-300">{dept.manager_name || 'N/A'}</td>
+                            <td className="px-6 py-4 text-zinc-300">{dept.location || 'N/A'}</td>
+                            <td className="px-6 py-4 text-center text-zinc-200 font-semibold font-mono">{dept.worker_count}</td>
+                            <td className="px-6 py-4">
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                                dept.is_active
+                                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                  : 'bg-zinc-850 text-zinc-500 border-zinc-800'
+                              }`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${dept.is_active ? 'bg-emerald-500' : 'bg-zinc-650'}`}></span>
+                                {dept.is_active ? 'Active' : 'Inactive'}
+                              </span>
+                            </td>
+                            {userRole !== 'store_keeper' && userRole !== 'supervisor' && (
+                              <td className="px-6 py-4 text-right">
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    onClick={() => {
+                                      setDepartmentForm({
+                                        department_name: dept.department_name,
+                                        department_code: dept.department_code,
+                                        description: dept.description || '',
+                                        manager_name: dept.manager_name || '',
+                                        location: dept.location || '',
+                                        is_active: dept.is_active
+                                      })
+                                      setSelectedDepartmentId(dept.department_id)
+                                      setDepartmentSubmitError(null)
+                                      setIsEditDepartmentOpen(true)
+                                    }}
+                                    className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                                    title="Edit Department"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      setSelectedDepartmentId(dept.department_id)
+                                      setDepartmentSubmitError(null)
+                                      setIsDeleteDepartmentOpen(true)
+                                    }}
+                                    className="p-1.5 text-zinc-550 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg cursor-pointer transition-colors"
+                                    title="Delete Department"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                  </button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Designations Tab View */}
+        {activeTab === 'designations' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto">
+            {/* Error Alert */}
+            {designationsError && (
+              <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-start gap-3 text-rose-400 text-sm">
+                <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <div>
+                  <span className="font-semibold block">Error Fetching Data</span>
+                  <span>{designationsError}</span>
+                  <button onClick={fetchDesignations} className="underline block mt-2 text-rose-300 hover:text-white transition-colors">
+                    Try Reconnecting
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Quick Metrics */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Total Designations */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Total Designations</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">{designationsList.length}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                </div>
+              </div>
+
+              {/* Active Designations */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Active Roles</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">
+                    {designationsList.filter(d => d.is_active).length}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                </div>
+              </div>
+
+              {/* Average Base Salary */}
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Average Designation Salary</span>
+                  <span className="text-3xl font-bold text-white tracking-tight">
+                    ${designationsList.length > 0
+                      ? (designationsList.reduce((acc, curr) => acc + parseFloat(curr.basic_salary), 0) / designationsList.length).toFixed(2)
+                      : '0.00'
+                    }
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                </div>
+              </div>
+            </div>
+
+            {/* Designations Actions toolbar */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-zinc-900 p-4 rounded-2xl border border-zinc-800">
+              <div className="flex-1 flex flex-col sm:flex-row gap-3">
+                {/* Search */}
+                <div className="relative flex-1">
+                  <svg className="w-4 h-4 text-zinc-500 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <input
+                    type="text"
+                    placeholder="Search designations by name, code..."
+                    value={designationSearch}
+                    onChange={(e) => setDesignationSearch(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                  />
+                </div>
+
+                {/* Department Filter */}
+                <select
+                  value={designationDeptFilter}
+                  onChange={(e) => setDesignationDeptFilter(e.target.value)}
+                  className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-300 focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">All Departments</option>
+                  {departmentsList.map(dept => (
+                    <option key={dept.department_id} value={dept.department_id}>
+                      {dept.department_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {userRole !== 'store_keeper' && userRole !== 'supervisor' && (
+                <button
+                  onClick={() => {
+                    setDesignationForm({
+                      designation_name: '',
+                      designation_code: '',
+                      department_id: departmentsList[0]?.department_id?.toString() || '',
+                      basic_salary: '',
+                      overtime_rate: '',
+                      description: '',
+                      is_active: true
+                    })
+                    setSelectedDesignationId(null)
+                    setDesignationSubmitError(null)
+                    setIsAddDesignationOpen(true)
+                  }}
+                  className="flex items-center justify-center gap-2 px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-sm font-semibold text-white rounded-xl shadow-lg shadow-violet-500/10 cursor-pointer transition-all duration-150 active:scale-[0.98]"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                  Add Designation
+                </button>
+              )}
+            </div>
+
+            {/* Designations Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm text-zinc-400">
+                  <thead className="bg-zinc-950 text-xs font-semibold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">Designation Name</th>
+                      <th className="px-6 py-4">Code</th>
+                      <th className="px-6 py-4">Department</th>
+                      <th className="px-6 py-4">Basic Salary</th>
+                      <th className="px-6 py-4">Overtime Rate</th>
+                      <th className="px-6 py-4 text-center">Workers Headcount</th>
+                      <th className="px-6 py-4">Status</th>
+                      {userRole !== 'store_keeper' && userRole !== 'supervisor' && <th className="px-6 py-4 text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850">
+                    {designationsLoading ? (
+                      <tr>
+                        <td colSpan={8} className="px-6 py-10 text-center text-zinc-500">
+                          <span className="inline-block w-6 h-6 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                          Loading designations...
+                        </td>
+                      </tr>
+                    ) : designationsList.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-6 py-10 text-center text-zinc-500">
+                          No designations found.
+                        </td>
+                      </tr>
+                    ) : (
+                      designationsList.map((desig) => (
+                        <tr key={desig.designation_id} className="hover:bg-zinc-850/30 transition-colors">
+                          <td className="px-6 py-4 font-semibold text-white">
+                            <div className="flex flex-col">
+                              <span className="text-zinc-200 font-semibold">{desig.designation_name}</span>
+                              <span className="text-zinc-500 text-xs font-normal truncate max-w-[200px]" title={desig.description}>
+                                {desig.description || 'No description'}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 text-zinc-300 font-mono">{desig.designation_code}</td>
+                          <td className="px-6 py-4 text-zinc-300">
+                            <span className="px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-xs text-zinc-200">
+                              {desig.department?.department_name || 'N/A'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-zinc-200 font-mono font-semibold">${parseFloat(desig.basic_salary).toFixed(2)}</td>
+                          <td className="px-6 py-4 text-zinc-300 font-mono">${parseFloat(desig.overtime_rate).toFixed(2)}/hr</td>
+                          <td className="px-6 py-4 text-center text-zinc-200 font-semibold font-mono">{desig.worker_count}</td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                              desig.is_active
+                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                : 'bg-zinc-850 text-zinc-500 border-zinc-800'
+                            }`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${desig.is_active ? 'bg-emerald-500' : 'bg-zinc-650'}`}></span>
+                              {desig.is_active ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          {userRole !== 'store_keeper' && userRole !== 'supervisor' && (
+                            <td className="px-6 py-4 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    onClick={() => {
+                                      setDesignationForm({
+                                        designation_name: desig.designation_name,
+                                        designation_code: desig.designation_code,
+                                        department_id: desig.department_id.toString(),
+                                        basic_salary: desig.basic_salary.toString(),
+                                        overtime_rate: desig.overtime_rate.toString(),
+                                        description: desig.description || '',
+                                        is_active: desig.is_active
+                                      })
+                                      setSelectedDesignationId(desig.designation_id)
+                                      setDesignationSubmitError(null)
+                                      setIsEditDesignationOpen(true)
+                                    }}
+                                    className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                                    title="Edit Designation"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      setSelectedDesignationId(desig.designation_id)
+                                      setDesignationSubmitError(null)
+                                      setIsDeleteDesignationOpen(true)
+                                    }}
+                                    className="p-1.5 text-zinc-550 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg cursor-pointer transition-colors"
+                                    title="Delete Designation"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                  </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
@@ -1353,35 +2037,61 @@ function App() {
                   <div>
                     <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Department *</label>
                     <select
-                      name="department"
-                      value={formData.department}
-                      onChange={handleInputChange}
+                      name="department_id"
+                      value={formData.department_id}
+                      onChange={(e) => {
+                        const deptId = e.target.value;
+                        const selectedDeptObj = departmentsList.find(d => d.department_id.toString() === deptId);
+                        setFormData(prev => ({
+                          ...prev,
+                          department_id: deptId,
+                          department: selectedDeptObj ? selectedDeptObj.department_name : '',
+                          designation_id: '',
+                          designation: ''
+                        }));
+                      }}
                       className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
                     >
-                      <option value="Sewing">Sewing</option>
-                      <option value="Cutting">Cutting</option>
-                      <option value="QA">QA</option>
-                      <option value="Finishing">Finishing</option>
-                      <option value="Packing">Packing</option>
-                      <option value="Administration">Administration</option>
+                      <option value="" disabled>-- Select Department --</option>
+                      {departmentsList.map(d => (
+                        <option key={d.department_id} value={d.department_id}>
+                          {d.department_name} ({d.department_code})
+                        </option>
+                      ))}
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Designation *</label>
                     <select
-                      name="designation"
-                      value={formData.designation}
-                      onChange={handleInputChange}
+                      name="designation_id"
+                      value={formData.designation_id}
+                      onChange={(e) => {
+                        const desigId = e.target.value;
+                        const selectedDesigObj = designationsList.find(d => d.designation_id.toString() === desigId);
+                        setFormData(prev => ({
+                          ...prev,
+                          designation_id: desigId,
+                          designation: selectedDesigObj ? selectedDesigObj.designation_name : '',
+                          salary: selectedDesigObj ? parseFloat(selectedDesigObj.basic_salary).toString() : prev.salary
+                        }));
+                      }}
                       className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                      disabled={!formData.department_id}
                     >
-                      <option value="Operator">Operator</option>
-                      <option value="Supervisor">Supervisor</option>
-                      <option value="Manager">Manager</option>
-                      <option value="Helper">Helper</option>
-                      <option value="Technician">Technician</option>
+                      <option value="" disabled>-- Select Designation --</option>
+                      {designationsList
+                        .filter(d => d.department_id.toString() === formData.department_id && d.is_active)
+                        .map(d => (
+                          <option key={d.designation_id} value={d.designation_id}>
+                            {d.designation_name} (${parseFloat(d.basic_salary).toFixed(2)})
+                          </option>
+                        ))}
                     </select>
                   </div>
+
 
                   <div>
                     <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Join Date *</label>
@@ -1565,33 +2275,58 @@ function App() {
                   <div>
                     <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Department *</label>
                     <select
-                      name="department"
-                      value={formData.department}
-                      onChange={handleInputChange}
+                      name="department_id"
+                      value={formData.department_id}
+                      onChange={(e) => {
+                        const deptId = e.target.value;
+                        const selectedDeptObj = departmentsList.find(d => d.department_id.toString() === deptId);
+                        setFormData(prev => ({
+                          ...prev,
+                          department_id: deptId,
+                          department: selectedDeptObj ? selectedDeptObj.department_name : '',
+                          designation_id: '',
+                          designation: ''
+                        }));
+                      }}
                       className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
                     >
-                      <option value="Sewing">Sewing</option>
-                      <option value="Cutting">Cutting</option>
-                      <option value="QA">QA</option>
-                      <option value="Finishing">Finishing</option>
-                      <option value="Packing">Packing</option>
-                      <option value="Administration">Administration</option>
+                      <option value="" disabled>-- Select Department --</option>
+                      {departmentsList.map(d => (
+                        <option key={d.department_id} value={d.department_id}>
+                          {d.department_name} ({d.department_code})
+                        </option>
+                      ))}
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Designation *</label>
                     <select
-                      name="designation"
-                      value={formData.designation}
-                      onChange={handleInputChange}
+                      name="designation_id"
+                      value={formData.designation_id}
+                      onChange={(e) => {
+                        const desigId = e.target.value;
+                        const selectedDesigObj = designationsList.find(d => d.designation_id.toString() === desigId);
+                        setFormData(prev => ({
+                          ...prev,
+                          designation_id: desigId,
+                          designation: selectedDesigObj ? selectedDesigObj.designation_name : '',
+                          salary: selectedDesigObj ? parseFloat(selectedDesigObj.basic_salary).toString() : prev.salary
+                        }));
+                      }}
                       className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                      disabled={!formData.department_id}
                     >
-                      <option value="Operator">Operator</option>
-                      <option value="Supervisor">Supervisor</option>
-                      <option value="Manager">Manager</option>
-                      <option value="Helper">Helper</option>
-                      <option value="Technician">Technician</option>
+                      <option value="" disabled>-- Select Designation --</option>
+                      {designationsList
+                        .filter(d => d.department_id.toString() === formData.department_id && d.is_active)
+                        .map(d => (
+                          <option key={d.designation_id} value={d.designation_id}>
+                            {d.designation_name} (${parseFloat(d.basic_salary).toFixed(2)})
+                          </option>
+                        ))}
                     </select>
                   </div>
 
@@ -1868,6 +2603,369 @@ function App() {
           </div>
         </div>
       )}
+
+      {/* Add / Edit Department Modal */}
+      {(isAddDepartmentOpen || isEditDepartmentOpen) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">
+                {isEditDepartmentOpen ? 'Edit Department Details' : 'Add New Department'}
+              </h2>
+              <button
+                onClick={() => {
+                  setIsAddDepartmentOpen(false)
+                  setIsEditDepartmentOpen(false)
+                }}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleDepartmentSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                {departmentSubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {departmentSubmitError}
+                  </div>
+                )}
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Department Name *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Sewing"
+                      value={departmentForm.department_name}
+                      onChange={(e) => setDepartmentForm({ ...departmentForm, department_name: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Department Code *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. SEW001"
+                      value={departmentForm.department_code}
+                      onChange={(e) => setDepartmentForm({ ...departmentForm, department_code: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Manager Name</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. John Doe"
+                      value={departmentForm.manager_name}
+                      onChange={(e) => setDepartmentForm({ ...departmentForm, manager_name: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Location / Floor</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Floor 2, Block A"
+                      value={departmentForm.location}
+                      onChange={(e) => setDepartmentForm({ ...departmentForm, location: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Status *</label>
+                    <select
+                      value={departmentForm.is_active ? 'active' : 'inactive'}
+                      onChange={(e) => setDepartmentForm({ ...departmentForm, is_active: e.target.value === 'active' })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Description</label>
+                  <textarea
+                    value={departmentForm.description}
+                    onChange={(e) => setDepartmentForm({ ...departmentForm, description: e.target.value })}
+                    placeholder="Enter department scope, responsibilities or floor plan details..."
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    rows={3}
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddDepartmentOpen(false)
+                    setIsEditDepartmentOpen(false)
+                  }}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={departmentSubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  {departmentSubmitting ? 'Saving...' : 'Save Department'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Department Modal */}
+      {isDeleteDepartmentOpen && (() => {
+        const selectedDeptObj = departmentsList.find(d => d.department_id === selectedDepartmentId)
+        const hasWorkers = selectedDeptObj ? selectedDeptObj.worker_count > 0 : false
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+              <div className="p-6 space-y-4">
+                <div className="w-12 h-12 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/10 flex items-center justify-center mx-auto">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                </div>
+                <div className="text-center space-y-2">
+                  <h2 className="text-lg font-bold text-white m-0">Confirm Deletion</h2>
+                  <p className="text-sm text-zinc-400">
+                    Are you sure you want to delete the department <strong>{selectedDeptObj?.department_name}</strong>?
+                  </p>
+                  
+                  {hasWorkers && (
+                    <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl font-semibold text-left space-y-1 mt-2">
+                      <span className="block font-bold">⚠️ Blocked by Constraints</span>
+                      <span>Cannot delete a department while workers belong to it. Please reassign or delete the {selectedDeptObj?.worker_count} worker(s) assigned to this department first.</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  onClick={() => setIsDeleteDepartmentOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDepartmentDelete}
+                  disabled={departmentSubmitting || hasWorkers}
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-500 disabled:bg-zinc-850 disabled:text-zinc-600 disabled:border-zinc-800 disabled:cursor-not-allowed active:bg-rose-700 font-semibold text-sm text-white rounded-xl shadow-lg transition-all"
+                >
+                  {departmentSubmitting ? 'Deleting...' : 'Delete Department'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* Add / Edit Designation Modal */}
+      {(isAddDesignationOpen || isEditDesignationOpen) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">
+                {isEditDesignationOpen ? 'Edit Designation Details' : 'Add New Designation'}
+              </h2>
+              <button
+                onClick={() => {
+                  setIsAddDesignationOpen(false)
+                  setIsEditDesignationOpen(false)
+                }}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleDesignationSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                {designationSubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {designationSubmitError}
+                  </div>
+                )}
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Designation Name *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Machine Operator"
+                      value={designationForm.designation_name}
+                      onChange={(e) => setDesignationForm({ ...designationForm, designation_name: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Designation Code *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. OP001"
+                      value={designationForm.designation_code}
+                      onChange={(e) => setDesignationForm({ ...designationForm, designation_code: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Department *</label>
+                    <select
+                      value={designationForm.department_id}
+                      onChange={(e) => setDesignationForm({ ...designationForm, department_id: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    >
+                      <option value="" disabled>-- Select Department --</option>
+                      {departmentsList.map(dept => (
+                        <option key={dept.department_id} value={dept.department_id}>
+                          {dept.department_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Basic Monthly Salary (USD) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      placeholder="e.g. 400.00"
+                      value={designationForm.basic_salary}
+                      onChange={(e) => setDesignationForm({ ...designationForm, basic_salary: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Overtime Hourly Rate (USD) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      placeholder="e.g. 2.50"
+                      value={designationForm.overtime_rate}
+                      onChange={(e) => setDesignationForm({ ...designationForm, overtime_rate: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Status *</label>
+                    <select
+                      value={designationForm.is_active ? 'active' : 'inactive'}
+                      onChange={(e) => setDesignationForm({ ...designationForm, is_active: e.target.value === 'active' })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Description</label>
+                  <textarea
+                    value={designationForm.description}
+                    onChange={(e) => setDesignationForm({ ...designationForm, description: e.target.value })}
+                    placeholder="Enter job roles, responsibilities or skills required..."
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    rows={3}
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddDesignationOpen(false)
+                    setIsEditDesignationOpen(false)
+                  }}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={designationSubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  {designationSubmitting ? 'Saving...' : 'Save Designation'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Designation Modal */}
+      {isDeleteDesignationOpen && (() => {
+        const selectedDesigObj = designationsList.find(d => d.designation_id === selectedDesignationId)
+        const hasWorkers = selectedDesigObj ? selectedDesigObj.worker_count > 0 : false
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+              <div className="p-6 space-y-4">
+                <div className="w-12 h-12 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/10 flex items-center justify-center mx-auto">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                </div>
+                <div className="text-center space-y-2">
+                  <h2 className="text-lg font-bold text-white m-0">Confirm Deletion</h2>
+                  <p className="text-sm text-zinc-400">
+                    Are you sure you want to delete the designation <strong>{selectedDesigObj?.designation_name}</strong>?
+                  </p>
+                  
+                  {hasWorkers && (
+                    <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl font-semibold text-left space-y-1 mt-2">
+                      <span className="block font-bold">⚠️ Blocked by Constraints</span>
+                      <span>Cannot delete a designation while workers belong to it. Please reassign or delete the {selectedDesigObj?.worker_count} worker(s) assigned to this designation first.</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  onClick={() => setIsDeleteDesignationOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDesignationDelete}
+                  disabled={designationSubmitting || hasWorkers}
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-500 disabled:bg-zinc-850 disabled:text-zinc-600 disabled:border-zinc-800 disabled:cursor-not-allowed active:bg-rose-700 font-semibold text-sm text-white rounded-xl shadow-lg transition-all"
+                >
+                  {designationSubmitting ? 'Deleting...' : 'Delete Designation'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

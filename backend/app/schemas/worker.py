@@ -11,7 +11,9 @@ class WorkerBase(BaseModel):
     phone: str = Field(..., max_length=30)
     email: Optional[str] = Field(None, max_length=100)
     address: str
+    department_id: Optional[int] = None
     department: str = Field(..., max_length=100)
+    designation_id: Optional[int] = None
     designation: str = Field(..., max_length=100)
     salary: float = Field(..., ge=0.0)
     join_date: date
@@ -29,7 +31,9 @@ class WorkerUpdate(BaseModel):
     phone: Optional[str] = Field(None, max_length=30)
     email: Optional[str] = Field(None, max_length=100)
     address: Optional[str] = None
+    department_id: Optional[int] = None
     department: Optional[str] = Field(None, max_length=100)
+    designation_id: Optional[int] = None
     designation: Optional[str] = Field(None, max_length=100)
     salary: Optional[float] = Field(None, ge=0.0)
     join_date: Optional[date] = None
