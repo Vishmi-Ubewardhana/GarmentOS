@@ -69,7 +69,7 @@ function App() {
   const [loginLoading, setLoginLoading] = useState(false)
 
   // Active Navigation Tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance' | 'departments' | 'designations'>('workers')
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance' | 'departments' | 'designations' | 'leaves'>('workers')
 
   // Worker registry state
   const [workers, setWorkers] = useState<Worker[]>([])
@@ -174,6 +174,40 @@ function App() {
   const [selectedDesignationId, setSelectedDesignationId] = useState<number | null>(null)
   const [designationSubmitting, setDesignationSubmitting] = useState(false)
   const [designationSubmitError, setDesignationSubmitError] = useState<string | null>(null)
+
+  // Leave state
+  const [leavesList, setLeavesList] = useState<any[]>([])
+  const [leavesLoading, setLeavesLoading] = useState(false)
+  const [leavesError, setLeavesError] = useState<string | null>(null)
+
+  // Leave filters
+  const [leaveSearch, setLeaveSearch] = useState('')
+  const [leaveStatusFilter, setLeaveStatusFilter] = useState('')
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState('')
+
+  // Leave Modals
+  const [isApplyLeaveOpen, setIsApplyLeaveOpen] = useState(false)
+  const [isCancelLeaveOpen, setIsCancelLeaveOpen] = useState(false)
+  
+  // Leave active form states
+  const [leaveForm, setLeaveForm] = useState({
+    worker_id: '',
+    leave_type: 'Annual Leave',
+    start_date: new Date().toISOString().split('T')[0],
+    end_date: new Date().toISOString().split('T')[0],
+    reason: '',
+    attachment: ''
+  })
+  const [selectedLeaveId, setSelectedLeaveId] = useState<number | null>(null)
+  const [leaveSubmitting, setLeaveSubmitting] = useState(false)
+  const [leaveSubmitError, setLeaveSubmitError] = useState<string | null>(null)
+
+  // Manager dashboard leave stats
+  const [todayOnLeaveCount, setTodayOnLeaveCount] = useState(0)
+  const [pendingLeaveCount, setPendingLeaveCount] = useState(0)
+  const [approvedThisMonth, setApprovedThisMonth] = useState(0)
+  const [rejectedThisMonth, setRejectedThisMonth] = useState(0)
+  const [leaveStatsDept, setLeaveStatsDept] = useState<any[]>([])
 
   // Setup Axios Auth Header
   useEffect(() => {
@@ -476,6 +510,148 @@ function App() {
       setDesignationSubmitError(err.response?.data?.detail || 'Error deleting designation. Ensure no workers are assigned.')
     } finally {
       setDesignationSubmitting(false)
+    }
+  }
+
+  // Fetch Leaves
+  const fetchLeaves = async () => {
+    if (!token) return
+    setLeavesLoading(true)
+    setLeavesError(null)
+    try {
+      const url = userRole === 'worker' ? 'http://localhost:8000/leaves/my-leaves' : 'http://localhost:8000/leaves/report'
+      const params: any = {}
+      if (userRole !== 'worker' && leaveStatusFilter) params.status = leaveStatusFilter
+      
+      const response = await axios.get<any[]>(url, { params })
+      setLeavesList(response.data)
+      
+      // Calculate dashboard metrics if HR or Manager
+      if (userRole === 'manager' || userRole === 'hr_officer') {
+        const now = new Date()
+        const currentMonth = now.getMonth()
+        const currentYear = now.getFullYear()
+        
+        const approvedCount = response.data.filter(l => {
+          const d = new Date(l.applied_date)
+          return l.status === 'approved' && d.getMonth() === currentMonth && d.getFullYear() === currentYear
+        }).length
+        
+        const rejectedCount = response.data.filter(l => {
+          const d = new Date(l.applied_date)
+          return l.status === 'rejected' && d.getMonth() === currentMonth && d.getFullYear() === currentYear
+        }).length
+        
+        setApprovedThisMonth(approvedCount)
+        setRejectedThisMonth(rejectedCount)
+      }
+    } catch (err: any) {
+      console.error(err)
+      setLeavesError(err.response?.data?.detail || 'Could not fetch leave requests.')
+    } finally {
+      setLeavesLoading(false)
+    }
+  }
+
+  // Fetch Leave Stats (for manager dashboard)
+  const fetchLeaveStats = async () => {
+    if (!token) return
+    try {
+      const todayRes = await axios.get<any[]>('http://localhost:8000/leaves/today')
+      setTodayOnLeaveCount(todayRes.data.length)
+      
+      const pendingRes = await axios.get<any[]>('http://localhost:8000/leaves/pending')
+      setPendingLeaveCount(pendingRes.data.length)
+      
+      const statsRes = await axios.get<any[]>('http://localhost:8000/leaves/department-stats')
+      setLeaveStatsDept(statsRes.data)
+    } catch (err) {
+      console.error('Error fetching leave stats:', err)
+    }
+  }
+
+  // Fetch leaves when filters or tab changes
+  useEffect(() => {
+    if (token && (activeTab === 'leaves' || activeTab === 'dashboard')) {
+      fetchLeaves()
+      fetchLeaveStats()
+    }
+  }, [leaveStatusFilter, token, activeTab])
+
+  // Handle Leave Apply Form submit
+  const handleLeaveApply = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLeaveSubmitting(true)
+    setLeaveSubmitError(null)
+    try {
+      const payload: any = {
+        leave_type: leaveForm.leave_type,
+        start_date: leaveForm.start_date,
+        end_date: leaveForm.end_date,
+        reason: leaveForm.reason || null,
+        attachment: leaveForm.attachment || null
+      }
+      
+      // If HR/Manager is applying, allow them to specify worker_id
+      if (userRole !== 'worker' && leaveForm.worker_id) {
+        payload.worker_id = parseInt(leaveForm.worker_id)
+      }
+
+      await axios.post('http://localhost:8000/leaves/apply', payload)
+      setIsApplyLeaveOpen(false)
+      fetchLeaves()
+      fetchLeaveStats()
+    } catch (err: any) {
+      console.error(err)
+      setLeaveSubmitError(err.response?.data?.detail || 'Error applying for leave. Please verify date range.')
+    } finally {
+      setLeaveSubmitting(false)
+    }
+  }
+
+  // Handle Leave Cancel submit
+  const handleLeaveCancel = async (leaveId: number) => {
+    if (!window.confirm('Are you sure you want to cancel this leave request?')) return
+    setLeavesLoading(true)
+    try {
+      await axios.put(`http://localhost:8000/leaves/cancel/${leaveId}`)
+      fetchLeaves()
+      fetchLeaveStats()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error cancelling leave request.')
+    } finally {
+      setLeavesLoading(false)
+    }
+  }
+
+  // Handle Leave Approval
+  const handleLeaveApprove = async (leaveId: number) => {
+    setLeavesLoading(true)
+    try {
+      await axios.put(`http://localhost:8000/leaves/${leaveId}/approve`)
+      fetchLeaves()
+      fetchLeaveStats()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error approving leave request.')
+    } finally {
+      setLeavesLoading(false)
+    }
+  }
+
+  // Handle Leave Reject
+  const handleLeaveReject = async (leaveId: number) => {
+    setLeavesLoading(true)
+    try {
+      await axios.put(`http://localhost:8000/leaves/${leaveId}/reject`)
+      fetchLeaves()
+      fetchLeaveStats()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error rejecting leave request.')
+    } finally {
+      setLeavesLoading(false)
     }
   }
 
@@ -827,6 +1003,18 @@ function App() {
               Designations
             </button>
 
+            <button
+              onClick={() => setActiveTab('leaves')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'leaves'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2-2v12a2 2 0 002 2z" /></svg>
+              Leave Requests
+            </button>
+
             <a href="#" className="flex items-center gap-3 px-4 py-3 rounded-lg text-zinc-650 cursor-not-allowed">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
               Payroll <span className="text-[10px] bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-600 ml-auto">lock</span>
@@ -860,7 +1048,7 @@ function App() {
         {/* Top Header */}
         <header className="h-16 border-b border-zinc-850 bg-zinc-900/30 flex items-center justify-between px-8 sticky top-0 backdrop-blur-md z-10">
           <h1 className="text-xl font-bold tracking-tight text-white m-0 py-0">
-            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : activeTab === 'attendance' ? 'Attendance Management' : activeTab === 'departments' ? 'Department Management' : 'Designation Management'}
+            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : activeTab === 'attendance' ? 'Attendance Management' : activeTab === 'departments' ? 'Department Management' : activeTab === 'designations' ? 'Designation Management' : 'Leave Management'}
           </h1>
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2 text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/15">
@@ -1162,6 +1350,73 @@ function App() {
                 </div>
               </div>
             </div>
+
+            {/* Leaves Overview section */}
+            {(userRole === 'manager' || userRole === 'hr_officer') && (
+              <div className="space-y-4">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400 m-0">Leave Management Overview</h3>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                  {/* Today on Leave */}
+                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                    <div className="space-y-1">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Today on Leave</span>
+                      <span className="text-3xl font-bold text-white tracking-tight">{todayOnLeaveCount}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/10">
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                    </div>
+                  </div>
+
+                  {/* Pending Leave Requests */}
+                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                    <div className="space-y-1">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Pending Leave Requests</span>
+                      <span className="text-3xl font-bold text-amber-400 tracking-tight">{pendingLeaveCount}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                    </div>
+                  </div>
+
+                  {/* Approved This Month */}
+                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                    <div className="space-y-1">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Approved This Month</span>
+                      <span className="text-3xl font-bold text-emerald-400 tracking-tight">{approvedThisMonth}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    </div>
+                  </div>
+
+                  {/* Rejected This Month */}
+                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                    <div className="space-y-1">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Rejected This Month</span>
+                      <span className="text-3xl font-bold text-rose-400 tracking-tight">{rejectedThisMonth}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/10">
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Leave Rate by Department breakdown */}
+                {userRole === 'manager' && leaveStatsDept.length > 0 && (
+                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl space-y-3">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400 block">Today's Leave Count by Department</span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                      {leaveStatsDept.map(stat => (
+                        <div key={stat.department} className="bg-zinc-950 p-4 rounded-xl border border-zinc-850 flex justify-between items-center">
+                          <span className="text-zinc-400 text-xs font-medium">{stat.department}</span>
+                          <span className="px-2 py-0.5 rounded bg-violet-500/10 border border-violet-500/20 text-xs font-semibold text-violet-400">{stat.count}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Visual Welcome Board */}
             <div className="p-8 rounded-3xl bg-gradient-to-r from-violet-900/40 via-indigo-900/20 to-zinc-900 border border-violet-850/30 flex flex-col md:flex-row items-center justify-between gap-6">
@@ -1901,6 +2156,306 @@ function App() {
                           )}
                         </tr>
                       ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Leaves Tab View */}
+        {activeTab === 'leaves' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto">
+            {/* Error Alert */}
+            {leavesError && (
+              <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-start gap-3 text-rose-400 text-sm">
+                <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <div>
+                  <span className="font-semibold block">Error Fetching Leaves</span>
+                  <span>{leavesError}</span>
+                  <button onClick={fetchLeaves} className="underline block mt-2 text-rose-300 hover:text-white transition-colors">
+                    Try Reconnecting
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Quick Metrics for HR and Manager */}
+            {(userRole === 'manager' || userRole === 'hr_officer') && (
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                  <div className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Today on Leave</span>
+                    <span className="text-3xl font-bold text-white tracking-tight">{todayOnLeaveCount}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/10">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+                  </div>
+                </div>
+
+                <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                  <div className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Pending Requests</span>
+                    <span className="text-3xl font-bold text-amber-400 tracking-tight">{pendingLeaveCount}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                  </div>
+                </div>
+
+                <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                  <div className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Approved This Month</span>
+                    <span className="text-3xl font-bold text-emerald-400 tracking-tight">{approvedThisMonth}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  </div>
+                </div>
+
+                <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                  <div className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Rejected This Month</span>
+                    <span className="text-3xl font-bold text-rose-400 tracking-tight">{rejectedThisMonth}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/10">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Department stats block for Managers */}
+            {userRole === 'manager' && leaveStatsDept.length > 0 && (
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl space-y-4">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400 m-0">Today's Leave Rate by Department</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                  {leaveStatsDept.map(stat => (
+                    <div key={stat.department} className="bg-zinc-950 p-4 rounded-xl border border-zinc-850 flex flex-col justify-between">
+                      <span className="text-zinc-400 text-xs font-medium">{stat.department}</span>
+                      <span className="text-lg font-bold text-white mt-2">{stat.count} on leave</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Actions toolbar */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-zinc-900 p-4 rounded-2xl border border-zinc-800">
+              <div className="flex-1 flex flex-col sm:flex-row gap-3">
+                {/* Search */}
+                <div className="relative flex-1">
+                  <svg className="w-4 h-4 text-zinc-500 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <input
+                    type="text"
+                    placeholder="Search by worker name, reason..."
+                    value={leaveSearch}
+                    onChange={(e) => setLeaveSearch(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                  />
+                </div>
+
+                {/* Status Filter */}
+                {userRole !== 'worker' && (
+                  <select
+                    value={leaveStatusFilter}
+                    onChange={(e) => setLeaveStatusFilter(e.target.value)}
+                    className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-300 focus:outline-none focus:border-violet-500"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                )}
+
+                {/* Type Filter */}
+                <select
+                  value={leaveTypeFilter}
+                  onChange={(e) => setLeaveTypeFilter(e.target.value)}
+                  className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-300 focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">All Leave Types</option>
+                  <option value="Annual Leave">Annual Leave</option>
+                  <option value="Medical Leave">Medical Leave</option>
+                  <option value="Casual Leave">Casual Leave</option>
+                  <option value="Maternity Leave">Maternity Leave</option>
+                  <option value="Emergency Leave">Emergency Leave</option>
+                  <option value="No Pay Leave">No Pay Leave</option>
+                </select>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    const csvContent = "data:text/csv;charset=utf-8," 
+                      + ["Worker,Type,Start Date,End Date,Days,Reason,Status"].join(",") + "\n"
+                      + leavesList.map(l => [
+                          `"${l.worker?.first_name || 'My'} ${l.worker?.last_name || 'Request'}"`,
+                          `"${l.leave_type}"`,
+                          `"${l.start_date}"`,
+                          `"${l.end_date}"`,
+                          l.total_days,
+                          `"${l.reason || ''}"`,
+                          `"${l.status}"`
+                        ].join(",")).join("\n");
+                    const encodedUri = encodeURI(csvContent);
+                    const link = document.createElement("a");
+                    link.setAttribute("href", encodedUri);
+                    link.setAttribute("download", "leave_report.csv");
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                  }}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl text-sm font-semibold text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Export CSV
+                </button>
+                <button
+                  onClick={() => {
+                    setLeaveForm({
+                      worker_id: userRole === 'worker' ? '' : (workers[0]?.worker_id?.toString() || ''),
+                      leave_type: 'Annual Leave',
+                      start_date: new Date().toISOString().split('T')[0],
+                      end_date: new Date().toISOString().split('T')[0],
+                      reason: '',
+                      attachment: ''
+                    })
+                    setLeaveSubmitError(null)
+                    setIsApplyLeaveOpen(true)
+                  }}
+                  className="flex items-center justify-center gap-2 px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-sm font-semibold text-white rounded-xl shadow-lg shadow-violet-500/10 cursor-pointer transition-all duration-150 active:scale-[0.98]"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                  Apply Leave
+                </button>
+              </div>
+            </div>
+
+            {/* Leaves Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm text-zinc-400">
+                  <thead className="bg-zinc-950 text-xs font-semibold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">Employee</th>
+                      <th className="px-6 py-4">Leave Type</th>
+                      <th className="px-6 py-4">Duration</th>
+                      <th className="px-6 py-4 text-center">Total Days</th>
+                      <th className="px-6 py-4">Reason</th>
+                      <th className="px-6 py-4">Status</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850">
+                    {leavesLoading ? (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-10 text-center text-zinc-500">
+                          <span className="inline-block w-6 h-6 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                          Loading leave requests...
+                        </td>
+                      </tr>
+                    ) : leavesList.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-10 text-center text-zinc-500">
+                          No leave requests found.
+                        </td>
+                      </tr>
+                    ) : (
+                      leavesList
+                        .filter(l => {
+                          if (leaveTypeFilter && l.leave_type !== leaveTypeFilter) return false;
+                          if (leaveSearch) {
+                            const search = leaveSearch.toLowerCase()
+                            const matchesWorker = l.worker 
+                              ? `${l.worker.first_name} ${l.worker.last_name} ${l.worker.employee_no}`.toLowerCase().includes(search)
+                              : false
+                            const matchesReason = l.reason ? l.reason.toLowerCase().includes(search) : false
+                            return matchesWorker || matchesReason
+                          }
+                          return true;
+                        })
+                        .map((leaveItem) => (
+                          <tr key={leaveItem.leave_id} className="hover:bg-zinc-850/30 transition-colors">
+                            <td className="px-6 py-4">
+                              <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center font-bold text-zinc-300 capitalize text-xs">
+                                  {leaveItem.worker?.first_name?.charAt(0) || 'E'}
+                                </div>
+                                <div className="flex flex-col">
+                                  <span className="text-zinc-200 font-semibold">{leaveItem.worker?.first_name} {leaveItem.worker?.last_name}</span>
+                                  <span className="text-zinc-500 text-xs">{leaveItem.worker?.employee_no} • {leaveItem.worker?.designation}</span>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className="px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-xs text-zinc-200 font-medium">
+                                {leaveItem.leave_type}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-zinc-300 font-mono text-xs">
+                              {leaveItem.start_date} to {leaveItem.end_date}
+                            </td>
+                            <td className="px-6 py-4 text-center text-zinc-200 font-semibold font-mono">{leaveItem.total_days} d</td>
+                            <td className="px-6 py-4 text-zinc-400 max-w-[200px] truncate" title={leaveItem.reason}>
+                              {leaveItem.reason || '-'}
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border capitalize ${
+                                leaveItem.status === 'approved'
+                                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                  : leaveItem.status === 'rejected'
+                                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                                  : leaveItem.status === 'cancelled'
+                                  ? 'bg-zinc-850 text-zinc-500 border-zinc-800'
+                                  : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              }`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${
+                                  leaveItem.status === 'approved' ? 'bg-emerald-500' :
+                                  leaveItem.status === 'rejected' ? 'bg-rose-500' :
+                                  leaveItem.status === 'cancelled' ? 'bg-zinc-600' : 'bg-amber-500'
+                                }`}></span>
+                                {leaveItem.status}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                {leaveItem.status === 'pending' && (
+                                  <>
+                                    {(userRole === 'manager' || userRole === 'hr_officer') ? (
+                                      <>
+                                        <button
+                                          onClick={() => handleLeaveApprove(leaveItem.leave_id)}
+                                          className="px-2.5 py-1 bg-emerald-600/10 border border-emerald-500/20 hover:bg-emerald-600 hover:text-white rounded-lg text-xs font-semibold text-emerald-400 cursor-pointer transition-all"
+                                          title="Approve"
+                                        >
+                                          Approve
+                                        </button>
+                                        <button
+                                          onClick={() => handleLeaveReject(leaveItem.leave_id)}
+                                          className="px-2.5 py-1 bg-rose-600/10 border border-rose-500/20 hover:bg-rose-600 hover:text-white rounded-lg text-xs font-semibold text-rose-400 cursor-pointer transition-all"
+                                          title="Reject"
+                                        >
+                                          Reject
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <button
+                                        onClick={() => handleLeaveCancel(leaveItem.leave_id)}
+                                        className="px-2.5 py-1 bg-zinc-800 border border-zinc-700 hover:bg-rose-500/10 hover:text-rose-400 hover:border-rose-500/20 rounded-lg text-xs font-semibold text-zinc-400 cursor-pointer transition-all"
+                                        title="Cancel request"
+                                      >
+                                        Cancel
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
                     )}
                   </tbody>
                 </table>
@@ -2966,6 +3521,133 @@ function App() {
           </div>
         )
       })()}
+
+      {/* Apply Leave Modal */}
+      {isApplyLeaveOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">Apply for Leave</h2>
+              <button
+                onClick={() => setIsApplyLeaveOpen(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleLeaveApply}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                {leaveSubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {leaveSubmitError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {userRole !== 'worker' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Select Employee *</label>
+                      <select
+                        value={leaveForm.worker_id}
+                        onChange={(e) => setLeaveForm({ ...leaveForm, worker_id: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                        required
+                      >
+                        <option value="" disabled>-- Select Employee --</option>
+                        {workers.map(w => (
+                          <option key={w.worker_id} value={w.worker_id}>
+                            {w.first_name} {w.last_name} ({w.employee_no})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Leave Type *</label>
+                    <select
+                      value={leaveForm.leave_type}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, leave_type: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    >
+                      <option value="Annual Leave">Annual Leave</option>
+                      <option value="Medical Leave">Medical Leave</option>
+                      <option value="Casual Leave">Casual Leave</option>
+                      <option value="Maternity Leave">Maternity Leave</option>
+                      <option value="Emergency Leave">Emergency Leave</option>
+                      <option value="No Pay Leave">No Pay Leave</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Start Date *</label>
+                    <input
+                      type="date"
+                      value={leaveForm.start_date}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, start_date: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">End Date *</label>
+                    <input
+                      type="date"
+                      value={leaveForm.end_date}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, end_date: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Attachment URL (Optional)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. medical-certificate-url"
+                      value={leaveForm.attachment}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, attachment: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Reason / Remarks *</label>
+                  <textarea
+                    required
+                    value={leaveForm.reason}
+                    onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })}
+                    placeholder="Provide a brief explanation for the leave request..."
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    rows={3}
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsApplyLeaveOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={leaveSubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  {leaveSubmitting ? 'Submitting...' : 'Submit Request'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

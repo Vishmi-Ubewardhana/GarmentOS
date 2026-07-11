@@ -37,6 +37,11 @@ class Worker(Base):
         back_populates="worker",
         cascade="all, delete-orphan"
     )
+    leaves = relationship(
+        "Leave",
+        back_populates="worker",
+        cascade="all, delete-orphan"
+    )
     user_account = relationship(
         "User",
         back_populates="worker",

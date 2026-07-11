@@ -7,6 +7,7 @@ from app.routers.auth import router as auth_router
 from app.routers.attendance import router as attendance_router
 from app.routers.department import router as department_router
 from app.routers.designation import router as designation_router
+from app.routers.leave import router as leave_router
 from app.crud.user import seed_demo_users
 
 # Automatically create database tables (if they don't exist)
@@ -38,6 +39,7 @@ app.include_router(worker_router, prefix="/workers", tags=["Workers"])
 app.include_router(attendance_router, prefix="/attendance", tags=["Attendance"])
 app.include_router(department_router, prefix="/departments", tags=["Departments"])
 app.include_router(designation_router, prefix="/designations", tags=["Designations"])
+app.include_router(leave_router, prefix="/leaves", tags=["Leaves"])
 
 @app.on_event("startup")
 def startup_event():

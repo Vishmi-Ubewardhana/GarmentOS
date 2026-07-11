@@ -9,6 +9,7 @@ from .order import Order
 from .user import User
 from .department import Department
 from .designation import Designation
+from .leave import Leave
 
 __all__ = [
     "Supplier",
@@ -22,4 +23,5 @@ __all__ = [
     "User",
     "Department",
     "Designation",
+    "Leave",
 ]
