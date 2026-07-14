@@ -10,6 +10,8 @@ from .user import User
 from .department import Department
 from .designation import Designation
 from .leave import Leave
+from .inventory_item import InventoryItem
+from .inventory_transaction import InventoryTransaction
 
 __all__ = [
     "Supplier",
@@ -24,4 +26,6 @@ __all__ = [
     "Department",
     "Designation",
     "Leave",
+    "InventoryItem",
+    "InventoryTransaction",
 ]

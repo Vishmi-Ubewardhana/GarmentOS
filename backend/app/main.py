@@ -8,6 +8,8 @@ from app.routers.attendance import router as attendance_router
 from app.routers.department import router as department_router
 from app.routers.designation import router as designation_router
 from app.routers.leave import router as leave_router
+from app.routers.inventory import router as inventory_router
+from app.routers.supplier import router as supplier_router
 from app.crud.user import seed_demo_users
 
 # Automatically create database tables (if they don't exist)
@@ -22,6 +24,8 @@ app = FastAPI(
 origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
     "http://localhost:3000",
 ]
 
@@ -40,6 +44,8 @@ app.include_router(attendance_router, prefix="/attendance", tags=["Attendance"])
 app.include_router(department_router, prefix="/departments", tags=["Departments"])
 app.include_router(designation_router, prefix="/designations", tags=["Designations"])
 app.include_router(leave_router, prefix="/leaves", tags=["Leaves"])
+app.include_router(inventory_router, prefix="/inventory", tags=["Inventory"])
+app.include_router(supplier_router, prefix="/suppliers", tags=["Suppliers"])
 
 @app.on_event("startup")
 def startup_event():

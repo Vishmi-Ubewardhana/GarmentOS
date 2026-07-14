@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 
-const API_BASE_URL = 'http://localhost:8000/workers'
-const AUTH_URL = 'http://localhost:8000/auth/login'
+const API_BASE_URL = 'http://127.0.0.1:8000/workers'
+const AUTH_URL = 'http://127.0.0.1:8000/auth/login'
 
 // Type definitions
 interface Worker {
@@ -33,6 +33,7 @@ interface WorkerFormState {
   address: string
   department_id: string
   department: string
+  designation_id: string
   designation: string
   salary: string
   join_date: string
@@ -50,6 +51,7 @@ const initialFormState: WorkerFormState = {
   address: '',
   department_id: '',
   department: 'Sewing',
+  designation_id: '',
   designation: 'Operator',
   salary: '',
   join_date: new Date().toISOString().split('T')[0],
@@ -69,7 +71,7 @@ function App() {
   const [loginLoading, setLoginLoading] = useState(false)
 
   // Active Navigation Tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance' | 'departments' | 'designations' | 'leaves'>('workers')
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance' | 'departments' | 'designations' | 'leaves' | 'inventory'>('workers')
 
   // Worker registry state
   const [workers, setWorkers] = useState<Worker[]>([])
@@ -209,6 +211,61 @@ function App() {
   const [rejectedThisMonth, setRejectedThisMonth] = useState(0)
   const [leaveStatsDept, setLeaveStatsDept] = useState<any[]>([])
 
+  // Inventory state
+  const [inventoryList, setInventoryList] = useState<any[]>([])
+  const [inventoryLoading, setInventoryLoading] = useState(false)
+  const [inventoryError, setInventoryError] = useState<string | null>(null)
+
+  // Inventory filters
+  const [inventorySearch, setInventorySearch] = useState('')
+  const [inventoryCategoryFilter, setInventoryCategoryFilter] = useState('')
+  const [inventoryWarehouseFilter, setInventoryWarehouseFilter] = useState('')
+  const [inventoryLowStockFilter, setInventoryLowStockFilter] = useState(false)
+
+  // Inventory Dashboard
+  const [inventoryDashboard, setInventoryDashboard] = useState({
+    total_items: 0,
+    low_stock_items: 0,
+    out_of_stock_items: 0,
+    total_value: 0,
+    today_stock_in: 0,
+    today_stock_out: 0
+  })
+
+  // Modals
+  const [isAddItemOpen, setIsAddItemOpen] = useState(false)
+  const [isEditItemOpen, setIsEditItemOpen] = useState(false)
+  const [isStockTransactionOpen, setIsStockTransactionOpen] = useState(false)
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+
+  // Active form states
+  const [inventoryForm, setInventoryForm] = useState({
+    item_code: '',
+    item_name: '',
+    category_id: 'Fabric',
+    unit: 'meters',
+    minimum_stock: '0',
+    cost_price: '',
+    warehouse_id: '',
+    supplier_id: '',
+    current_stock: '0'
+  })
+
+  const [transactionForm, setTransactionForm] = useState({
+    transaction_type: 'IN',
+    quantity: '',
+    reference_type: 'Purchase',
+    reference_id: '',
+    remarks: ''
+  })
+
+  const [historyList, setHistoryList] = useState<any[]>([])
+  const [selectedItemId, setSelectedItemId] = useState<number | null>(null)
+  const [selectedItemCode, setSelectedItemCode] = useState('')
+  const [selectedItemName, setSelectedItemName] = useState('')
+  const [inventorySubmitting, setInventorySubmitting] = useState(false)
+  const [inventorySubmitError, setInventorySubmitError] = useState<string | null>(null)
+
   // Setup Axios Auth Header
   useEffect(() => {
     if (token) {
@@ -266,7 +323,7 @@ function App() {
       if (attendanceDateFilter) params.date = attendanceDateFilter
       if (attendanceStatusFilter) params.status = attendanceStatusFilter
       
-      const response = await axios.get<any[]>('http://localhost:8000/attendance/', { params })
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/attendance/', { params })
       setAttendanceList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -314,9 +371,9 @@ function App() {
       }
 
       if (isEditAttendanceOpen && selectedAttendanceId) {
-        await axios.put(`http://localhost:8000/attendance/${selectedAttendanceId}`, payload)
+        await axios.put(`http://127.0.0.1:8000/attendance/${selectedAttendanceId}`, payload)
       } else {
-        await axios.post('http://localhost:8000/attendance/', payload)
+        await axios.post('http://127.0.0.1:8000/attendance/', payload)
       }
 
       setIsAddAttendanceOpen(false)
@@ -336,7 +393,7 @@ function App() {
     setAttendanceSubmitting(true)
     setAttendanceSubmitError(null)
     try {
-      await axios.delete(`http://localhost:8000/attendance/${selectedAttendanceId}`)
+      await axios.delete(`http://127.0.0.1:8000/attendance/${selectedAttendanceId}`)
       setIsDeleteAttendanceOpen(false)
       fetchAttendance()
     } catch (err: any) {
@@ -356,7 +413,7 @@ function App() {
       const params: any = {}
       if (departmentSearch) params.search = departmentSearch
       
-      const response = await axios.get<any[]>('http://localhost:8000/departments/', { params })
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/departments/', { params })
       setDepartmentsList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -396,9 +453,9 @@ function App() {
       }
 
       if (isEditDepartmentOpen && selectedDepartmentId !== null) {
-        await axios.put(`http://localhost:8000/departments/${selectedDepartmentId}`, payload)
+        await axios.put(`http://127.0.0.1:8000/departments/${selectedDepartmentId}`, payload)
       } else {
-        await axios.post('http://localhost:8000/departments/', payload)
+        await axios.post('http://127.0.0.1:8000/departments/', payload)
       }
 
       setIsAddDepartmentOpen(false)
@@ -418,7 +475,7 @@ function App() {
     setDepartmentSubmitting(true)
     setDepartmentSubmitError(null)
     try {
-      await axios.delete(`http://localhost:8000/departments/${selectedDepartmentId}`)
+      await axios.delete(`http://127.0.0.1:8000/departments/${selectedDepartmentId}`)
       setIsDeleteDepartmentOpen(false)
       fetchDepartments()
     } catch (err: any) {
@@ -439,7 +496,7 @@ function App() {
       if (designationSearch) params.search = designationSearch
       if (designationDeptFilter) params.department_id = parseInt(designationDeptFilter)
       
-      const response = await axios.get<any[]>('http://localhost:8000/designations/', { params })
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/designations/', { params })
       setDesignationsList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -480,9 +537,9 @@ function App() {
       }
 
       if (isEditDesignationOpen && selectedDesignationId !== null) {
-        await axios.put(`http://localhost:8000/designations/${selectedDesignationId}`, payload)
+        await axios.put(`http://127.0.0.1:8000/designations/${selectedDesignationId}`, payload)
       } else {
-        await axios.post('http://localhost:8000/designations/', payload)
+        await axios.post('http://127.0.0.1:8000/designations/', payload)
       }
 
       setIsAddDesignationOpen(false)
@@ -502,7 +559,7 @@ function App() {
     setDesignationSubmitting(true)
     setDesignationSubmitError(null)
     try {
-      await axios.delete(`http://localhost:8000/designations/${selectedDesignationId}`)
+      await axios.delete(`http://127.0.0.1:8000/designations/${selectedDesignationId}`)
       setIsDeleteDesignationOpen(false)
       fetchDesignations()
     } catch (err: any) {
@@ -513,13 +570,140 @@ function App() {
     }
   }
 
+  // Fetch Inventory Items
+  const fetchInventoryItems = async () => {
+    if (!token) return
+    setInventoryLoading(true)
+    setInventoryError(null)
+    try {
+      const params: any = {}
+      if (inventorySearch) params.search = inventorySearch
+      if (inventoryCategoryFilter) params.category_id = inventoryCategoryFilter
+      if (inventoryWarehouseFilter) params.warehouse_id = inventoryWarehouseFilter
+      if (inventoryLowStockFilter) params.low_stock = true
+      
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/inventory/items', { params })
+      setInventoryList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      setInventoryError(err.response?.data?.detail || 'Could not fetch inventory items.')
+    } finally {
+      setInventoryLoading(false)
+    }
+  }
+
+  // Fetch Inventory Dashboard Stats
+  const fetchInventoryDashboard = async () => {
+    if (!token) return
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/inventory/dashboard')
+      setInventoryDashboard(response.data)
+    } catch (err) {
+      console.error('Error fetching inventory dashboard:', err)
+    }
+  }
+
+  // Fetch Inventory Item Transactions History
+  const fetchInventoryHistory = async (itemId: number) => {
+    if (!token) return
+    try {
+      const response = await axios.get(`http://127.0.0.1:8000/inventory/items/${itemId}/transactions`)
+      setHistoryList(response.data)
+    } catch (err) {
+      console.error('Error fetching item transaction history:', err)
+    }
+  }
+
+  // Reload when tab or filters change
+  useEffect(() => {
+    if (token && (activeTab === 'inventory' || activeTab === 'dashboard')) {
+      fetchInventoryItems()
+      fetchInventoryDashboard()
+    }
+  }, [inventorySearch, inventoryCategoryFilter, inventoryWarehouseFilter, inventoryLowStockFilter, token, activeTab])
+
+  // Handle Inventory Item Form Submit (Add/Edit)
+  const handleInventorySubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setInventorySubmitting(true)
+    setInventorySubmitError(null)
+    try {
+      const payload: any = {
+        item_code: inventoryForm.item_code,
+        item_name: inventoryForm.item_name,
+        category_id: inventoryForm.category_id,
+        unit: inventoryForm.unit,
+        minimum_stock: parseInt(inventoryForm.minimum_stock),
+        cost_price: parseFloat(inventoryForm.cost_price),
+        warehouse_id: inventoryForm.warehouse_id || null,
+        supplier_id: inventoryForm.supplier_id || null
+      }
+      
+      if (isAddItemOpen) {
+        payload.current_stock = parseInt(inventoryForm.current_stock)
+        await axios.post('http://127.0.0.1:8000/inventory/items', payload)
+        setIsAddItemOpen(false)
+      } else {
+        await axios.put(`http://127.0.0.1:8000/inventory/items/${selectedItemId}`, payload)
+        setIsEditItemOpen(false)
+      }
+      fetchInventoryItems()
+      fetchInventoryDashboard()
+    } catch (err: any) {
+      console.error(err)
+      setInventorySubmitError(err.response?.data?.detail || 'Error saving inventory item. Please check details.')
+    } finally {
+      setInventorySubmitting(false)
+    }
+  }
+
+  // Handle Inventory Soft Delete
+  const handleInventoryDelete = async (itemId: number) => {
+    if (!window.confirm('Are you sure you want to delete this inventory item? (This is a soft delete)')) return
+    try {
+      await axios.delete(`http://127.0.0.1:8000/inventory/items/${itemId}`)
+      fetchInventoryItems()
+      fetchInventoryDashboard()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error deleting inventory item.')
+    }
+  }
+
+  // Handle Inventory Transaction Form Submit (Stock In/Out/Adjustment)
+  const handleTransactionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (selectedItemId === null) return
+    setInventorySubmitting(true)
+    setInventorySubmitError(null)
+    try {
+      const payload = {
+        transaction_type: transactionForm.transaction_type,
+        quantity: parseInt(transactionForm.quantity),
+        reference_type: transactionForm.reference_type || null,
+        reference_id: transactionForm.reference_id || null,
+        remarks: transactionForm.remarks || null
+      }
+      
+      await axios.post(`http://127.0.0.1:8000/inventory/items/${selectedItemId}/transactions`, payload)
+      setIsStockTransactionOpen(false)
+      fetchInventoryItems()
+      fetchInventoryDashboard()
+    } catch (err: any) {
+      console.error(err)
+      setInventorySubmitError(err.response?.data?.detail || 'Error logging stock transaction. Verify quantity/stock levels.')
+    } finally {
+      setInventorySubmitting(false)
+    }
+  }
+
   // Fetch Leaves
   const fetchLeaves = async () => {
     if (!token) return
     setLeavesLoading(true)
     setLeavesError(null)
     try {
-      const url = userRole === 'worker' ? 'http://localhost:8000/leaves/my-leaves' : 'http://localhost:8000/leaves/report'
+      const url = userRole === 'worker' ? 'http://127.0.0.1:8000/leaves/my-leaves' : 'http://127.0.0.1:8000/leaves/report'
       const params: any = {}
       if (userRole !== 'worker' && leaveStatusFilter) params.status = leaveStatusFilter
       
@@ -557,13 +741,13 @@ function App() {
   const fetchLeaveStats = async () => {
     if (!token) return
     try {
-      const todayRes = await axios.get<any[]>('http://localhost:8000/leaves/today')
+      const todayRes = await axios.get<any[]>('http://127.0.0.1:8000/leaves/today')
       setTodayOnLeaveCount(todayRes.data.length)
       
-      const pendingRes = await axios.get<any[]>('http://localhost:8000/leaves/pending')
+      const pendingRes = await axios.get<any[]>('http://127.0.0.1:8000/leaves/pending')
       setPendingLeaveCount(pendingRes.data.length)
       
-      const statsRes = await axios.get<any[]>('http://localhost:8000/leaves/department-stats')
+      const statsRes = await axios.get<any[]>('http://127.0.0.1:8000/leaves/department-stats')
       setLeaveStatsDept(statsRes.data)
     } catch (err) {
       console.error('Error fetching leave stats:', err)
@@ -597,7 +781,7 @@ function App() {
         payload.worker_id = parseInt(leaveForm.worker_id)
       }
 
-      await axios.post('http://localhost:8000/leaves/apply', payload)
+      await axios.post('http://127.0.0.1:8000/leaves/apply', payload)
       setIsApplyLeaveOpen(false)
       fetchLeaves()
       fetchLeaveStats()
@@ -614,7 +798,7 @@ function App() {
     if (!window.confirm('Are you sure you want to cancel this leave request?')) return
     setLeavesLoading(true)
     try {
-      await axios.put(`http://localhost:8000/leaves/cancel/${leaveId}`)
+      await axios.put(`http://127.0.0.1:8000/leaves/cancel/${leaveId}`)
       fetchLeaves()
       fetchLeaveStats()
     } catch (err: any) {
@@ -629,7 +813,7 @@ function App() {
   const handleLeaveApprove = async (leaveId: number) => {
     setLeavesLoading(true)
     try {
-      await axios.put(`http://localhost:8000/leaves/${leaveId}/approve`)
+      await axios.put(`http://127.0.0.1:8000/leaves/${leaveId}/approve`)
       fetchLeaves()
       fetchLeaveStats()
     } catch (err: any) {
@@ -644,7 +828,7 @@ function App() {
   const handleLeaveReject = async (leaveId: number) => {
     setLeavesLoading(true)
     try {
-      await axios.put(`http://localhost:8000/leaves/${leaveId}/reject`)
+      await axios.put(`http://127.0.0.1:8000/leaves/${leaveId}/reject`)
       fetchLeaves()
       fetchLeaveStats()
     } catch (err: any) {
@@ -2463,6 +2647,307 @@ function App() {
             </div>
           </div>
         )}
+        )}
+
+        {/* Inventory Tab View */}
+        {activeTab === 'inventory' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+            {/* Error Alert */}
+            {inventoryError && (
+              <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-start gap-3 text-rose-400 text-sm">
+                <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <div>
+                  <span className="font-semibold block">Error Fetching Inventory</span>
+                  <span>{inventoryError}</span>
+                  <button onClick={fetchInventoryItems} className="underline block mt-2 text-rose-300 hover:text-white transition-colors">
+                    Try Reconnecting
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Quick Metrics */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-4">
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Total Items</span>
+                <span className="text-2xl font-bold text-white mt-1">{inventoryDashboard.total_items}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Low Stock</span>
+                <span className="text-2xl font-bold text-amber-500 mt-1">{inventoryDashboard.low_stock_items}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Out of Stock</span>
+                <span className="text-2xl font-bold text-rose-500 mt-1">{inventoryDashboard.out_of_stock_items}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Inventory Value</span>
+                <span className="text-xl font-bold text-emerald-400 mt-1">${inventoryDashboard.total_value.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Stock In (Today)</span>
+                <span className="text-2xl font-bold text-violet-400 mt-1">+{inventoryDashboard.today_stock_in}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Stock Out (Today)</span>
+                <span className="text-2xl font-bold text-zinc-400 mt-1">-{inventoryDashboard.today_stock_out}</span>
+              </div>
+            </div>
+
+            {/* Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-zinc-900 p-4 rounded-xl border border-zinc-800">
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="relative">
+                  <svg className="w-4 h-4 text-zinc-500 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <input
+                    type="text"
+                    placeholder="Search Code, Name..."
+                    value={inventorySearch}
+                    onChange={(e) => setInventorySearch(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-200 focus:outline-none focus:border-violet-500 placeholder-zinc-650"
+                  />
+                </div>
+
+                <select
+                  value={inventoryCategoryFilter}
+                  onChange={(e) => setInventoryCategoryFilter(e.target.value)}
+                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-300 focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">All Categories</option>
+                  <option value="Fabric">Fabric</option>
+                  <option value="Thread">Thread</option>
+                  <option value="Buttons">Buttons</option>
+                  <option value="Zippers">Zippers</option>
+                  <option value="Labels">Labels</option>
+                  <option value="Packing Bags">Packing Bags</option>
+                  <option value="Cartons">Cartons</option>
+                  <option value="Elastic">Elastic</option>
+                  <option value="Spare Parts">Spare Parts</option>
+                </select>
+
+                <select
+                  value={inventoryWarehouseFilter}
+                  onChange={(e) => setInventoryWarehouseFilter(e.target.value)}
+                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-300 focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">All Warehouses</option>
+                  <option value="Warehouse A">Warehouse A</option>
+                  <option value="Warehouse B">Warehouse B</option>
+                  <option value="Accessories Room">Accessories Room</option>
+                  <option value="Main Floor spare rack">Main Floor spare rack</option>
+                </select>
+
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-400 select-none">
+                  <input
+                    type="checkbox"
+                    checked={inventoryLowStockFilter}
+                    onChange={(e) => setInventoryLowStockFilter(e.target.checked)}
+                    className="w-4 h-4 rounded bg-zinc-950 border-zinc-800 text-violet-600 focus:ring-violet-500 focus:ring-offset-zinc-950 cursor-pointer"
+                  />
+                  Low Stock Items Only
+                </label>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    const csvContent = "data:text/csv;charset=utf-8," 
+                      + ["Item Code,Name,Category,Warehouse,Stock,Min Stock,Unit,Cost Price,Value"].join(",") + "\n"
+                      + inventoryList.map(item => [
+                          `"${item.item_code}"`,
+                          `"${item.item_name}"`,
+                          `"${item.category_id}"`,
+                          `"${item.warehouse_id || ''}"`,
+                          item.current_stock,
+                          item.minimum_stock,
+                          `"${item.unit}"`,
+                          item.cost_price,
+                          (item.current_stock * item.cost_price).toFixed(2)
+                        ].join(",")).join("\n");
+                    const encodedUri = encodeURI(csvContent);
+                    const link = document.createElement("a");
+                    link.setAttribute("href", encodedUri);
+                    link.setAttribute("download", "inventory_report.csv");
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                  }}
+                  className="px-3.5 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-lg text-xs font-semibold text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Export CSV
+                </button>
+
+                {userRole !== 'supervisor' && (
+                  <button
+                    onClick={() => {
+                      setInventoryForm({
+                        item_code: '',
+                        item_name: '',
+                        category_id: 'Fabric',
+                        unit: 'meters',
+                        minimum_stock: '100',
+                        cost_price: '',
+                        warehouse_id: 'Warehouse A',
+                        supplier_id: '',
+                        current_stock: '0'
+                      })
+                      setInventorySubmitError(null)
+                      setIsAddItemOpen(true)
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white rounded-lg shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                    New Item
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Inventory Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs text-zinc-400">
+                  <thead className="bg-zinc-950 text-[10px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">Item Code</th>
+                      <th className="px-6 py-4">Item Name</th>
+                      <th className="px-6 py-4">Category</th>
+                      <th className="px-6 py-4">Warehouse</th>
+                      <th className="px-6 py-4 text-center">Stock Levels</th>
+                      <th className="px-6 py-4">Unit</th>
+                      <th className="px-6 py-4 text-right">Cost Price</th>
+                      <th className="px-6 py-4 text-right">Inventory Value</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850 text-[13px]">
+                    {inventoryLoading ? (
+                      <tr>
+                        <td colSpan={9} className="px-6 py-12 text-center text-zinc-500">
+                          <span className="inline-block w-5 h-5 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                          Loading inventory items...
+                        </td>
+                      </tr>
+                    ) : inventoryList.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-6 py-12 text-center text-zinc-500">
+                          No inventory items registered.
+                        </td>
+                      </tr>
+                    ) : (
+                      inventoryList.map((item) => {
+                        const isLow = item.current_stock <= item.minimum_stock
+                        const isOut = item.current_stock === 0
+                        return (
+                          <tr key={item.id} className="hover:bg-zinc-850/20 transition-colors">
+                            <td className="px-6 py-4 font-mono font-bold text-zinc-300">{item.item_code}</td>
+                            <td className="px-6 py-4 text-white font-medium">{item.item_name}</td>
+                            <td className="px-6 py-4">
+                              <span className="px-2 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-300 text-[11px] font-medium">
+                                {item.category_id}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-zinc-400">{item.warehouse_id || '-'}</td>
+                            <td className="px-6 py-4">
+                              <div className="flex flex-col items-center gap-1">
+                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold font-mono border ${
+                                  isOut 
+                                    ? 'bg-rose-500/10 text-rose-500 border-rose-500/20' 
+                                    : isLow 
+                                    ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' 
+                                    : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                                }`}>
+                                  {item.current_stock}
+                                </span>
+                                <span className="text-[10px] text-zinc-500">Min: {item.minimum_stock}</span>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 text-zinc-400 font-medium">{item.unit}</td>
+                            <td className="px-6 py-4 text-right text-zinc-300 font-mono font-medium">${item.cost_price.toFixed(2)}</td>
+                            <td className="px-6 py-4 text-right text-emerald-400 font-mono font-bold">
+                              ${(item.current_stock * item.cost_price).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  onClick={() => {
+                                    setSelectedItemId(item.id)
+                                    setSelectedItemCode(item.item_code)
+                                    setSelectedItemName(item.item_name)
+                                    fetchInventoryHistory(item.id)
+                                    setIsHistoryOpen(true)
+                                  }}
+                                  className="p-1 text-zinc-450 hover:text-white hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                                  title="View History Log"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                </button>
+                                
+                                {userRole !== 'supervisor' && (
+                                  <>
+                                    <button
+                                      onClick={() => {
+                                        setSelectedItemId(item.id)
+                                        setSelectedItemCode(item.item_code)
+                                        setSelectedItemName(item.item_name)
+                                        setTransactionForm({
+                                          transaction_type: 'IN',
+                                          quantity: '',
+                                          reference_type: 'Purchase',
+                                          reference_id: '',
+                                          remarks: ''
+                                        })
+                                        setInventorySubmitError(null)
+                                        setIsStockTransactionOpen(true)
+                                      }}
+                                      className="px-2 py-1 bg-violet-600/15 border border-violet-500/20 text-violet-400 hover:bg-violet-600 hover:text-white text-xs font-semibold rounded-lg cursor-pointer transition-all"
+                                      title="Stock Adjustment / Movement"
+                                    >
+                                      Stock Move
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setSelectedItemId(item.id)
+                                        setInventoryForm({
+                                          item_code: item.item_code,
+                                          item_name: item.item_name,
+                                          category_id: item.category_id,
+                                          unit: item.unit,
+                                          minimum_stock: item.minimum_stock.toString(),
+                                          cost_price: item.cost_price.toString(),
+                                          warehouse_id: item.warehouse_id || '',
+                                          supplier_id: item.supplier_id || '',
+                                          current_stock: item.current_stock.toString()
+                                        })
+                                        setInventorySubmitError(null)
+                                        setIsEditItemOpen(true)
+                                      }}
+                                      className="p-1 text-zinc-450 hover:text-white hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                                      title="Edit Details"
+                                    >
+                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                                    </button>
+                                    <button
+                                      onClick={() => handleInventoryDelete(item.id)}
+                                      className="p-1 text-zinc-550 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg cursor-pointer transition-colors"
+                                      title="Soft Delete Item"
+                                    >
+                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
 
       {/* Add Worker Modal */}
@@ -3645,6 +4130,388 @@ function App() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Inventory Item Modal */}
+      {(isAddItemOpen || isEditItemOpen) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">
+                {isEditItemOpen ? 'Edit Inventory Item Details' : 'Add New Inventory Item'}
+              </h2>
+              <button
+                onClick={() => {
+                  setIsAddItemOpen(false)
+                  setIsEditItemOpen(false)
+                }}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleInventorySubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                {inventorySubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {inventorySubmitError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Item Code *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. FAB001"
+                      disabled={isEditItemOpen}
+                      value={inventoryForm.item_code}
+                      onChange={(e) => setInventoryForm({ ...inventoryForm, item_code: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500 disabled:bg-zinc-900 disabled:text-zinc-550"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Item Name *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Cotton Blue fabric"
+                      value={inventoryForm.item_name}
+                      onChange={(e) => setInventoryForm({ ...inventoryForm, item_name: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Category *</label>
+                    <select
+                      value={inventoryForm.category_id}
+                      onChange={(e) => setInventoryForm({ ...inventoryForm, category_id: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    >
+                      <option value="Fabric">Fabric</option>
+                      <option value="Thread">Thread</option>
+                      <option value="Buttons">Buttons</option>
+                      <option value="Zippers">Zippers</option>
+                      <option value="Labels">Labels</option>
+                      <option value="Packing Bags">Packing Bags</option>
+                      <option value="Cartons">Cartons</option>
+                      <option value="Elastic">Elastic</option>
+                      <option value="Spare Parts">Spare Parts</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Unit *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. meters, pieces, kg"
+                      value={inventoryForm.unit}
+                      onChange={(e) => setInventoryForm({ ...inventoryForm, unit: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Minimum Stock Level *</label>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={inventoryForm.minimum_stock}
+                      onChange={(e) => setInventoryForm({ ...inventoryForm, minimum_stock: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Cost Price (USD) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      placeholder="e.g. 2.45"
+                      value={inventoryForm.cost_price}
+                      onChange={(e) => setInventoryForm({ ...inventoryForm, cost_price: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Warehouse Location</label>
+                    <select
+                      value={inventoryForm.warehouse_id}
+                      onChange={(e) => setInventoryForm({ ...inventoryForm, warehouse_id: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    >
+                      <option value="" disabled>-- Select Warehouse --</option>
+                      <option value="Warehouse A">Warehouse A</option>
+                      <option value="Warehouse B">Warehouse B</option>
+                      <option value="Accessories Room">Accessories Room</option>
+                      <option value="Main Floor spare rack">Main Floor spare rack</option>
+                    </select>
+                  </div>
+
+                  {isAddItemOpen && (
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Initial Stock Level</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={inventoryForm.current_stock}
+                        onChange={(e) => setInventoryForm({ ...inventoryForm, current_stock: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddItemOpen(false)
+                    setIsEditItemOpen(false)
+                  }}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={inventorySubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  {inventorySubmitting ? 'Saving...' : 'Save Item'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Stock Transaction (Stock Move) Modal */}
+      {isStockTransactionOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <div className="flex flex-col">
+                <h2 className="text-lg font-bold text-white m-0">Log Stock Movement</h2>
+                <span className="text-[11px] text-zinc-400 mt-0.5">{selectedItemCode} • {selectedItemName}</span>
+              </div>
+              <button
+                onClick={() => setIsStockTransactionOpen(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleTransactionSubmit}>
+              <div className="p-6 space-y-4">
+                {inventorySubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {inventorySubmitError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Transaction Type *</label>
+                    <select
+                      value={transactionForm.transaction_type}
+                      onChange={(e) => setTransactionForm({ ...transactionForm, transaction_type: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    >
+                      <option value="IN">Stock In (Receive Materials)</option>
+                      <option value="OUT">Stock Out (Production Use)</option>
+                      <option value="ADJUSTMENT">Stock Adjustment (Audit Correction)</option>
+                      <option value="RETURN">Stock Return (Returned Materials)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">
+                      Quantity {transactionForm.transaction_type === 'ADJUSTMENT' && '(Negative for reductions)'} *
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      placeholder="e.g. 500"
+                      value={transactionForm.quantity}
+                      onChange={(e) => setTransactionForm({ ...transactionForm, quantity: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Ref Type (Optional)</label>
+                      <select
+                        value={transactionForm.reference_type}
+                        onChange={(e) => setTransactionForm({ ...transactionForm, reference_type: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      >
+                        <option value="Purchase">Purchase Order</option>
+                        <option value="Production">Production Batch</option>
+                        <option value="Damage">Damage Report</option>
+                        <option value="Returned">Vendor Return</option>
+                        <option value="Audit">Physical Count Audit</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Ref ID (Optional)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. PO-9923"
+                        value={transactionForm.reference_id}
+                        onChange={(e) => setTransactionForm({ ...transactionForm, reference_id: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Movement Remarks / Notes</label>
+                    <textarea
+                      value={transactionForm.remarks}
+                      onChange={(e) => setTransactionForm({ ...transactionForm, remarks: e.target.value })}
+                      placeholder="Provide reasoning (e.g. Damaged during cutting or PO shipment arrived)..."
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      rows={2}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsStockTransactionOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={inventorySubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  {inventorySubmitting ? 'Logging...' : 'Post Movement'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Inventory Transaction History Log Modal */}
+      {isHistoryOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <div className="flex flex-col">
+                <h2 className="text-lg font-bold text-white m-0">Stock Audit Trails & History Log</h2>
+                <span className="text-[11px] text-zinc-400 mt-0.5">{selectedItemCode} • {selectedItemName}</span>
+              </div>
+              <button
+                onClick={() => setIsHistoryOpen(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+              <div className="bg-zinc-950 border border-zinc-850 rounded-xl overflow-hidden">
+                <table className="w-full border-collapse text-left text-xs text-zinc-450">
+                  <thead className="bg-zinc-900 text-[10px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-4 py-3">Timestamp</th>
+                      <th className="px-4 py-3">Type</th>
+                      <th className="px-4 py-3 text-center">Quantity</th>
+                      <th className="px-4 py-3">Reference Info</th>
+                      <th className="px-4 py-3">Authorized By</th>
+                      <th className="px-4 py-3">Remarks</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850 text-zinc-300">
+                    {historyList.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-zinc-500">
+                          No stock movements logged for this item yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      historyList.map((log) => {
+                        const isPlus = ["IN", "RETURN"].includes(log.transaction_type)
+                        const isMinus = log.transaction_type === "OUT"
+                        return (
+                          <tr key={log.id} className="hover:bg-zinc-850/10">
+                            <td className="px-4 py-3 font-mono text-[11px] text-zinc-450">
+                              {new Date(log.created_at).toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-semibold capitalize ${
+                                log.transaction_type === 'IN'
+                                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                                  : log.transaction_type === 'OUT'
+                                  ? 'bg-zinc-800 text-zinc-400 border border-zinc-700'
+                                  : log.transaction_type === 'RETURN'
+                                  ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                                  : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                              }`}>
+                                {log.transaction_type}
+                              </span>
+                            </td>
+                            <td className={`px-4 py-3 text-center font-bold font-mono ${
+                              log.transaction_type === 'ADJUSTMENT' && log.quantity < 0 
+                                ? 'text-rose-400'
+                                : isMinus 
+                                ? 'text-rose-450' 
+                                : isPlus 
+                                ? 'text-emerald-450' 
+                                : 'text-amber-450'
+                            }`}>
+                              {isPlus ? '+' : ''}{log.quantity}
+                            </td>
+                            <td className="px-4 py-3 font-medium text-zinc-400">
+                              {log.reference_type ? `${log.reference_type} [${log.reference_id || ''}]` : '-'}
+                            </td>
+                            <td className="px-4 py-3 text-zinc-450 truncate max-w-[150px]" title={log.creator?.email}>
+                              {log.creator?.email || 'System'}
+                            </td>
+                            <td className="px-4 py-3 text-zinc-400 max-w-[200px] truncate" title={log.remarks}>
+                              {log.remarks || '-'}
+                            </td>
+                          </tr>
+                        )
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end bg-zinc-900/30">
+              <button
+                onClick={() => setIsHistoryOpen(false)}
+                className="px-5 py-2 bg-zinc-800 hover:bg-zinc-700 font-semibold text-sm text-zinc-200 rounded-xl cursor-pointer"
+              >
+                Close Logs
+              </button>
+            </div>
           </div>
         </div>
       )}
