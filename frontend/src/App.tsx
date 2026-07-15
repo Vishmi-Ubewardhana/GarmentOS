@@ -358,6 +358,145 @@ function App() {
     status: 'Completed'
   })
 
+  // --- Phase 4 State Variables ---
+  // Production Management
+  const [productionOrders, setProductionOrders] = useState<any[]>([])
+  const [productionOrdersLoading, setProductionOrdersLoading] = useState(false)
+  const [productionOrdersError, setProductionOrdersError] = useState<string | null>(null)
+  const [productsList, setProductsList] = useState<any[]>([])
+  const [customerOrdersList, setCustomerOrdersList] = useState<any[]>([])
+  const [productionSearch, setProductionSearch] = useState('')
+  const [productionStatusFilter, setProductionStatusFilter] = useState('')
+  const [isAddProductionOrderOpen, setIsAddProductionOrderOpen] = useState(false)
+  const [isLogProductionEntryOpen, setIsLogProductionEntryOpen] = useState(false)
+  const [isProductionOrderDetailsOpen, setIsProductionOrderDetailsOpen] = useState(false)
+  const [selectedProductionOrderId, setSelectedProductionOrderId] = useState<string | null>(null)
+  const [selectedProductionOrder, setSelectedProductionOrder] = useState<any | null>(null)
+  
+  const [productionDashboard, setProductionDashboard] = useState<any>({
+    today_target: 0,
+    completed_qty: 0,
+    remaining_qty: 0,
+    efficiency: 0.0,
+    delayed_orders_count: 0
+  })
+  
+  const [productionReports, setProductionReports] = useState<any>({
+    line_performance: [],
+    product_performance: []
+  })
+
+  const [productionOrderForm, setProductionOrderForm] = useState({
+    customer_order_id: '',
+    product_id: '',
+    quantity: '',
+    planned_start: new Date().toISOString().split('T')[0],
+    planned_end: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    priority: 'Medium',
+    remarks: ''
+  })
+
+  const [productionEntryForm, setProductionEntryForm] = useState({
+    production_order_id: '',
+    production_line_id: '',
+    date: new Date().toISOString().split('T')[0],
+    target: '',
+    completed: '',
+    reworked: '0',
+    rejected: '0',
+    remarks: ''
+  })
+
+  // Production Line Management
+  const [productionLinesList, setProductionLinesList] = useState<any[]>([])
+  const [productionLinesLoading, setProductionLinesLoading] = useState(false)
+  const [isAddLineOpen, setIsAddLineOpen] = useState(false)
+  const [isEditLineOpen, setIsEditLineOpen] = useState(false)
+  const [selectedLineId, setSelectedLineId] = useState<number | null>(null)
+  const [selectedLine, setSelectedLine] = useState<any | null>(null)
+  
+  const [lineForm, setLineForm] = useState({
+    line_name: '',
+    department_id: '',
+    supervisor_id: '',
+    capacity: '',
+    shift: 'Morning',
+    status: 'active'
+  })
+
+  // Defect Tracking
+  const [defectsList, setDefectsList] = useState<any[]>([])
+  const [defectsLoading, setDefectsLoading] = useState(false)
+  const [defectsError, setDefectsError] = useState<string | null>(null)
+  const [defectReports, setDefectReports] = useState<any>({
+    top_workers: [],
+    top_machines: [],
+    top_lines: [],
+    top_types: [],
+    monthly_trends: []
+  })
+  const [isAddDefectOpen, setIsAddDefectOpen] = useState(false)
+  const [defectForm, setDefectForm] = useState({
+    production_order_id: '',
+    worker_id: '',
+    machine_id: '',
+    line_id: '',
+    defect_type: 'Broken Stitch',
+    quantity: '',
+    severity: 'Medium',
+    status: 'Open',
+    root_cause: 'Worker Error',
+    remarks: ''
+  })
+
+  // Machine Management
+  const [machinesList, setMachinesList] = useState<any[]>([])
+  const [machinesLoading, setMachinesLoading] = useState(false)
+  const [machinesError, setMachinesError] = useState<string | null>(null)
+  const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null)
+  const [selectedMachine, setSelectedMachine] = useState<any | null>(null)
+  const [isAddMachineOpen, setIsAddMachineOpen] = useState(false)
+  const [isEditMachineOpen, setIsEditMachineOpen] = useState(false)
+  const [isLogMaintenanceOpen, setIsLogMaintenanceOpen] = useState(false)
+  const [isLogBreakdownOpen, setIsLogBreakdownOpen] = useState(false)
+  const [machineDashboard, setMachineDashboard] = useState<any>({
+    running_machines: 0,
+    idle_machines: 0,
+    maintenance_machines: 0,
+    breakdowns_this_month: 0,
+    utilization_pct: 0.0,
+    maintenance_cost: 0.0
+  })
+
+  const [machineForm, setMachineForm] = useState({
+    machine_code: '',
+    machine_name: '',
+    brand: '',
+    category: 'Sewing',
+    purchase_date: new Date().toISOString().split('T')[0],
+    warranty_expiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    status: 'Active',
+    line_id: '',
+    department_id: ''
+  })
+
+  const [maintenanceForm, setMaintenanceForm] = useState({
+    maintenance_date: new Date().toISOString().split('T')[0],
+    technician: '',
+    cost: '',
+    description: '',
+    next_maintenance: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+  })
+
+  const [breakdownForm, setBreakdownForm] = useState({
+    breakdown_date: new Date().toISOString().split('T')[0],
+    problem: '',
+    repair_cost: '0.0',
+    downtime: '',
+    resolved_date: ''
+  })
+
+
   // Setup Axios Auth Header
   useEffect(() => {
     if (token) {
@@ -662,6 +801,418 @@ function App() {
     }
   }
 
+  // --- Phase 4 API Helper Functions ---
+  // Production Management
+  const fetchProductionOrders = async () => {
+    if (!token) return
+    setProductionOrdersLoading(true)
+    setProductionOrdersError(null)
+    try {
+      const params: any = {}
+      if (productionSearch) params.search = productionSearch
+      if (productionStatusFilter) params.status = productionStatusFilter
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/production/', { params })
+      setProductionOrders(response.data)
+    } catch (err: any) {
+      console.error(err)
+      setProductionOrdersError(err.response?.data?.detail || 'Could not fetch production orders.')
+    } finally {
+      setProductionOrdersLoading(false)
+    }
+  }
+
+  const fetchProducts = async () => {
+    try {
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/production/products')
+      setProductsList(response.data)
+    } catch (err) {
+      console.error('Error fetching products:', err)
+    }
+  }
+
+  const fetchCustomerOrders = async () => {
+    try {
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/production/customer-orders')
+      setCustomerOrdersList(response.data)
+    } catch (err) {
+      console.error('Error fetching customer orders:', err)
+    }
+  }
+
+  const fetchProductionDashboard = async () => {
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/production/dashboard')
+      setProductionDashboard(response.data)
+    } catch (err) {
+      console.error('Error fetching production dashboard:', err)
+    }
+  }
+
+  const fetchProductionReports = async () => {
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/production/reports')
+      setProductionReports(response.data)
+    } catch (err) {
+      console.error('Error fetching production reports:', err)
+    }
+  }
+
+  const handleProductionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setProductionOrdersLoading(true)
+    setProductionOrdersError(null)
+    try {
+      const payload = {
+        customer_order_id: productionOrderForm.customer_order_id || null,
+        product_id: productionOrderForm.product_id,
+        quantity: parseInt(productionOrderForm.quantity),
+        planned_start: productionOrderForm.planned_start,
+        planned_end: productionOrderForm.planned_end,
+        priority: productionOrderForm.priority,
+        remarks: productionOrderForm.remarks || null
+      }
+      
+      await axios.post('http://127.0.0.1:8000/production/', payload)
+      setIsAddProductionOrderOpen(false)
+      fetchProductionOrders()
+      fetchProductionDashboard()
+      fetchProductionReports()
+    } catch (err: any) {
+      console.error(err)
+      setProductionOrdersError(err.response?.data?.detail || 'Error creating production order.')
+    } finally {
+      setProductionOrdersLoading(false)
+    }
+  }
+
+  const handleProductionDelete = async (poId: string) => {
+    if (!window.confirm('Are you sure you want to delete this production order?')) return
+    try {
+      await axios.delete(`http://127.0.0.1:8000/production/${poId}`)
+      fetchProductionOrders()
+      fetchProductionDashboard()
+      fetchProductionReports()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error deleting production order.')
+    }
+  }
+
+  const handleDailyEntrySubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setProductionOrdersLoading(true)
+    setProductionOrdersError(null)
+    try {
+      const payload = {
+        production_order_id: productionEntryForm.production_order_id,
+        production_line_id: parseInt(productionEntryForm.production_line_id),
+        date: productionEntryForm.date,
+        target: parseInt(productionEntryForm.target),
+        completed: parseInt(productionEntryForm.completed),
+        reworked: parseInt(productionEntryForm.reworked || '0'),
+        rejected: parseInt(productionEntryForm.rejected || '0'),
+        remarks: productionEntryForm.remarks || null
+      }
+      
+      await axios.post('http://127.0.0.1:8000/production/entries', payload)
+      setIsLogProductionEntryOpen(false)
+      fetchProductionOrders()
+      fetchProductionDashboard()
+      fetchProductionReports()
+    } catch (err: any) {
+      console.error(err)
+      setProductionOrdersError(err.response?.data?.detail || 'Error logging daily production entry.')
+    } finally {
+      setProductionOrdersLoading(false)
+    }
+  }
+
+  // Production Line setup Helpers
+  const fetchProductionLines = async () => {
+    if (!token) return
+    setProductionLinesLoading(true)
+    try {
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/production-lines/')
+      setProductionLinesList(response.data)
+    } catch (err) {
+      console.error('Error fetching production lines:', err)
+    } finally {
+      setProductionLinesLoading(false)
+    }
+  }
+
+  const handleLineSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setProductionLinesLoading(true)
+    try {
+      const payload = {
+        line_name: lineForm.line_name,
+        department_id: lineForm.department_id ? parseInt(lineForm.department_id) : null,
+        supervisor_id: lineForm.supervisor_id ? parseInt(lineForm.supervisor_id) : null,
+        capacity: parseInt(lineForm.capacity),
+        shift: lineForm.shift,
+        status: lineForm.status
+      }
+      
+      if (isAddLineOpen) {
+        await axios.post('http://127.0.0.1:8000/production-lines/', payload)
+        setIsAddLineOpen(false)
+      } else {
+        await axios.put(`http://127.0.0.1:8000/production-lines/${selectedLineId}`, payload)
+        setIsEditLineOpen(false)
+      }
+      fetchProductionLines()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error saving line configuration.')
+    } finally {
+      setProductionLinesLoading(false)
+    }
+  }
+
+  const handleLineDelete = async (lineId: number) => {
+    if (!window.confirm('Are you sure you want to delete this production line?')) return
+    try {
+      await axios.delete(`http://127.0.0.1:8000/production-lines/${lineId}`)
+      fetchProductionLines()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error deleting production line.')
+    }
+  }
+
+  const handleAssignWorker = async (lineId: number, workerId: number) => {
+    try {
+      await axios.post(`http://127.0.0.1:8000/production-lines/${lineId}/assign-worker`, null, { params: { worker_id: workerId } })
+      fetchProductionLines()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error assigning worker.')
+    }
+  }
+
+  const handleRemoveWorker = async (lineId: number, workerId: number) => {
+    if (!window.confirm('Remove this worker from this production line?')) return
+    try {
+      await axios.delete(`http://127.0.0.1:8000/production-lines/${lineId}/remove-worker/${workerId}`)
+      fetchProductionLines()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error removing worker.')
+    }
+  }
+
+  const handleAssignMachine = async (lineId: number, machineId: string) => {
+    try {
+      await axios.post(`http://127.0.0.1:8000/production-lines/${lineId}/assign-machine`, null, { params: { machine_id: machineId } })
+      fetchProductionLines()
+      fetchMachines() // Refresh status
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error assigning machine.')
+    }
+  }
+
+  const handleRemoveMachine = async (lineId: number, machineId: string) => {
+    if (!window.confirm('Remove this machine from this production line?')) return
+    try {
+      await axios.delete(`http://127.0.0.1:8000/production-lines/${lineId}/remove-machine/${machineId}`)
+      fetchProductionLines()
+      fetchMachines() // Refresh status
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error removing machine.')
+    }
+  }
+
+  // Defects tracking Helpers
+  const fetchDefects = async () => {
+    if (!token) return
+    setDefectsLoading(true)
+    setDefectsError(null)
+    try {
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/defects/')
+      setDefectsList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      setDefectsError(err.response?.data?.detail || 'Could not fetch defects log.')
+    } finally {
+      setDefectsLoading(false)
+    }
+  }
+
+  const fetchDefectReports = async () => {
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/defects/reports')
+      setDefectReports(response.data)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  const handleDefectSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setDefectsLoading(true)
+    setDefectsError(null)
+    try {
+      const payload = {
+        production_order_id: defectForm.production_order_id,
+        worker_id: parseInt(defectForm.worker_id),
+        machine_id: defectForm.machine_id,
+        line_id: parseInt(defectForm.line_id),
+        defect_type: defectForm.defect_type,
+        quantity: parseInt(defectForm.quantity),
+        severity: defectForm.severity,
+        status: defectForm.status,
+        root_cause: defectForm.root_cause || null,
+        remarks: defectForm.remarks || null
+      }
+      
+      await axios.post('http://127.0.0.1:8000/defects/', payload)
+      setIsAddDefectOpen(false)
+      fetchDefects()
+      fetchDefectReports()
+    } catch (err: any) {
+      console.error(err)
+      setDefectsError(err.response?.data?.detail || 'Error logging defect record.')
+    } finally {
+      setDefectsLoading(false)
+    }
+  }
+
+  const handleDefectDelete = async (defectId: string) => {
+    if (!window.confirm('Delete this defect record?')) return
+    try {
+      await axios.delete(`http://127.0.0.1:8000/defects/${defectId}`)
+      fetchDefects()
+      fetchDefectReports()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error deleting defect record.')
+    }
+  }
+
+  // Machines Management Helpers
+  const fetchMachines = async () => {
+    if (!token) return
+    setMachinesLoading(true)
+    setMachinesError(null)
+    try {
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/machines/')
+      setMachinesList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      setMachinesError(err.response?.data?.detail || 'Could not fetch machines list.')
+    } finally {
+      setMachinesLoading(false)
+    }
+  }
+
+  const fetchMachineDashboard = async () => {
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/machines/dashboard')
+      setMachineDashboard(response.data)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  const handleMachineSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setMachinesLoading(true)
+    setMachinesError(null)
+    try {
+      const payload = {
+        machine_code: machineForm.machine_code,
+        machine_name: machineForm.machine_name,
+        brand: machineForm.brand || null,
+        category: machineForm.category,
+        purchase_date: machineForm.purchase_date || null,
+        warranty_expiry: machineForm.warranty_expiry || null,
+        status: machineForm.status,
+        line_id: machineForm.line_id ? parseInt(machineForm.line_id) : null,
+        department_id: machineForm.department_id ? parseInt(machineForm.department_id) : null
+      }
+      
+      if (isAddMachineOpen) {
+        await axios.post('http://127.0.0.1:8000/machines/', payload)
+        setIsAddMachineOpen(false)
+      } else {
+        await axios.put(`http://127.0.0.1:8000/machines/${selectedMachineId}`, payload)
+        setIsEditMachineOpen(false)
+      }
+      fetchMachines()
+      fetchMachineDashboard()
+      fetchProductionLines() // Refresh allocations
+    } catch (err: any) {
+      console.error(err)
+      setMachinesError(err.response?.data?.detail || 'Error saving machine.')
+    } finally {
+      setMachinesLoading(false)
+    }
+  }
+
+  const handleMachineDelete = async (machineId: string) => {
+    if (!window.confirm('Are you sure you want to delete this machine?')) return
+    try {
+      await axios.delete(`http://127.0.0.1:8000/machines/${machineId}`)
+      fetchMachines()
+      fetchMachineDashboard()
+      fetchProductionLines()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error deleting machine.')
+    }
+  }
+
+  const handleMaintenanceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedMachineId) return
+    setMachinesLoading(true)
+    try {
+      const payload = {
+        maintenance_date: maintenanceForm.maintenance_date,
+        technician: maintenanceForm.technician,
+        cost: parseFloat(maintenanceForm.cost || '0.0'),
+        description: maintenanceForm.description || null,
+        next_maintenance: maintenanceForm.next_maintenance || null
+      }
+      await axios.post(`http://127.0.0.1:8000/machines/${selectedMachineId}/maintenance`, payload)
+      setIsLogMaintenanceOpen(false)
+      fetchMachines()
+      fetchMachineDashboard()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error logging maintenance.')
+    } finally {
+      setMachinesLoading(false)
+    }
+  }
+
+  const handleBreakdownSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedMachineId) return
+    setMachinesLoading(true)
+    try {
+      const payload = {
+        breakdown_date: breakdownForm.breakdown_date,
+        problem: breakdownForm.problem,
+        repair_cost: parseFloat(breakdownForm.repair_cost || '0.0'),
+        downtime: parseFloat(breakdownForm.downtime || '0.0'),
+        resolved_date: breakdownForm.resolved_date || null
+      }
+      await axios.post(`http://127.0.0.1:8000/machines/${selectedMachineId}/breakdown`, payload)
+      setIsLogBreakdownOpen(false)
+      fetchMachines()
+      fetchMachineDashboard()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error logging breakdown.')
+    } finally {
+      setMachinesLoading(false)
+    }
+  }
+
   // Fetch Suppliers list
   const fetchSuppliers = async () => {
     if (!token) return
@@ -921,9 +1472,33 @@ function App() {
         fetchPurchaseDashboard()
         fetchSuppliers() // Needed for dropdown selection in PO drafting
         fetchInventoryItems() // Needed for items selection in PO drafting
+      } else if (activeTab === 'production') {
+        fetchProductionOrders()
+        fetchProductionDashboard()
+        fetchProductionReports()
+        fetchProducts()
+        fetchCustomerOrders()
+        fetchProductionLines() // For lines mapping in entry form
+      } else if (activeTab === 'lines') {
+        fetchProductionLines()
+        fetchWorkers() // For worker assignments
+        fetchMachines() // For machine assignments
+        fetchDepartments() // For line registrations
+      } else if (activeTab === 'defects') {
+        fetchDefects()
+        fetchDefectReports()
+        fetchProductionOrders() // For PO mapping
+        fetchWorkers() // For worker mapping
+        fetchMachines() // For machine mapping
+        fetchProductionLines() // For line mapping
+      } else if (activeTab === 'machines') {
+        fetchMachines()
+        fetchMachineDashboard()
+        fetchProductionLines() // For lines mapping
+        fetchDepartments() // For department mapping
       }
     }
-  }, [activeTab, token, suppliersSearch, suppliersStatusFilter, suppliersCountryFilter, purchaseSearch, purchaseStatusFilter])
+  }, [activeTab, token, suppliersSearch, suppliersStatusFilter, suppliersCountryFilter, purchaseSearch, purchaseStatusFilter, productionSearch, productionStatusFilter])
 
   // Fetch Inventory Items
   const fetchInventoryItems = async () => {
@@ -1590,6 +2165,54 @@ function App() {
               Purchase Orders
             </button>
 
+            <button
+              onClick={() => setActiveTab('production')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'production'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2M7 7h10" /></svg>
+              Production Management
+            </button>
+
+            <button
+              onClick={() => setActiveTab('lines')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'lines'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
+              Production Lines
+            </button>
+
+            <button
+              onClick={() => setActiveTab('defects')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'defects'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+              Defect Tracking
+            </button>
+
+            <button
+              onClick={() => setActiveTab('machines')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'machines'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+              Machine Management
+            </button>
+
             <a href="#" className="flex items-center gap-3 px-4 py-3 rounded-lg text-zinc-650 cursor-not-allowed">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
               Payroll <span className="text-[10px] bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-600 ml-auto">lock</span>
@@ -1623,7 +2246,7 @@ function App() {
         {/* Top Header */}
         <header className="h-16 border-b border-zinc-850 bg-zinc-900/30 flex items-center justify-between px-8 sticky top-0 backdrop-blur-md z-10">
           <h1 className="text-xl font-bold tracking-tight text-white m-0 py-0">
-            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : activeTab === 'attendance' ? 'Attendance Management' : activeTab === 'departments' ? 'Department Management' : activeTab === 'designations' ? 'Designation Management' : activeTab === 'leaves' ? 'Leave Management' : activeTab === 'inventory' ? 'Inventory Registry' : activeTab === 'suppliers' ? 'Supplier Registry' : 'Purchase Orders'}
+            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : activeTab === 'attendance' ? 'Attendance Management' : activeTab === 'departments' ? 'Department Management' : activeTab === 'designations' ? 'Designation Management' : activeTab === 'leaves' ? 'Leave Management' : activeTab === 'inventory' ? 'Inventory Registry' : activeTab === 'suppliers' ? 'Supplier Registry' : activeTab === 'purchases' ? 'Purchase Orders' : activeTab === 'production' ? 'Production Management' : activeTab === 'lines' ? 'Production Lines' : activeTab === 'defects' ? 'Defect Tracking' : 'Machine Management'}
           </h1>
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2 text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/15">
@@ -3756,6 +4379,821 @@ function App() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Production Management Tab View */}
+        {activeTab === 'production' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+            {/* Quick Metrics */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Today's Target</span>
+                <span className="text-2xl font-bold text-white mt-1">{productionDashboard.today_target}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Completed Qty</span>
+                <span className="text-2xl font-bold text-emerald-500 mt-1">{productionDashboard.completed_qty}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Remaining Qty</span>
+                <span className="text-2xl font-bold text-amber-500 mt-1">{productionDashboard.remaining_qty}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Line Efficiency</span>
+                <span className="text-2xl font-bold text-violet-400 mt-1">{productionDashboard.efficiency}%</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Delayed Orders</span>
+                <span className="text-2xl font-bold text-rose-500 mt-1">{productionDashboard.delayed_orders_count}</span>
+              </div>
+            </div>
+
+            {/* Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-zinc-900 p-4 rounded-xl border border-zinc-800">
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="relative">
+                  <svg className="w-4 h-4 text-zinc-500 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <input
+                    type="text"
+                    placeholder="Search Order Number..."
+                    value={productionSearch}
+                    onChange={(e) => setProductionSearch(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-200 focus:outline-none focus:border-violet-500 placeholder-zinc-650"
+                  />
+                </div>
+
+                <select
+                  value={productionStatusFilter}
+                  onChange={(e) => setProductionStatusFilter(e.target.value)}
+                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-300 focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="Planning">Planning</option>
+                  <option value="Material Ready">Material Ready</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Paused">Paused</option>
+                  <option value="Completed">Completed</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+              </div>
+
+              <div className="flex gap-2">
+                {userRole !== 'hr_officer' && userRole !== 'store_keeper' && (
+                  <>
+                    <button
+                      onClick={() => {
+                        setProductionEntryForm({
+                          production_order_id: productionOrders[0]?.id || '',
+                          production_line_id: productionLinesList[0]?.id?.toString() || '',
+                          date: new Date().toISOString().split('T')[0],
+                          target: '500',
+                          completed: '',
+                          reworked: '0',
+                          rejected: '0',
+                          remarks: ''
+                        })
+                        setIsLogProductionEntryOpen(true)
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 border border-violet-500/20 bg-violet-600/10 hover:bg-violet-600 text-xs font-semibold text-violet-400 hover:text-white rounded-lg shadow cursor-pointer transition-all active:scale-[0.98]"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                      Daily Entry Log
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setProductionOrderForm({
+                          customer_order_id: customerOrdersList[0]?.id || '',
+                          product_id: productsList[0]?.id || '',
+                          quantity: '',
+                          planned_start: new Date().toISOString().split('T')[0],
+                          planned_end: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+                          priority: 'Medium',
+                          remarks: ''
+                        })
+                        setIsAddProductionOrderOpen(true)
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white rounded-lg shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                      New Production Order
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Production Orders Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs text-zinc-400">
+                  <thead className="bg-zinc-950 text-[10px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">Production No</th>
+                      <th className="px-6 py-4">Customer Order / Buyer</th>
+                      <th className="px-6 py-4">Product Name</th>
+                      <th className="px-6 py-4 text-right">Target Qty</th>
+                      <th className="px-6 py-4">Planned Dates</th>
+                      <th className="px-6 py-4">Priority</th>
+                      <th className="px-6 py-4">Status</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850 text-[13px] text-zinc-300">
+                    {productionOrdersLoading ? (
+                      <tr>
+                        <td colSpan={8} className="px-6 py-12 text-center text-zinc-500">
+                          <span className="inline-block w-5 h-5 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                          Loading production orders...
+                        </td>
+                      </tr>
+                    ) : productionOrders.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-6 py-12 text-center text-zinc-500">
+                          No production orders registered.
+                        </td>
+                      </tr>
+                    ) : (
+                      productionOrders.map((po) => (
+                        <tr key={po.id} className="hover:bg-zinc-850/20 transition-colors">
+                          <td className="px-6 py-4 font-mono font-bold text-zinc-300">{po.production_number}</td>
+                          <td className="px-6 py-4 font-medium text-white">
+                            {po.customer_order ? `${po.customer_order.buyer_name} (${po.customer_order.style_code})` : 'Standalone Order'}
+                          </td>
+                          <td className="px-6 py-4">{po.product?.product_name || 'Garment Item'}</td>
+                          <td className="px-6 py-4 text-right font-mono font-bold">{po.quantity.toLocaleString()}</td>
+                          <td className="px-6 py-4 text-zinc-400">
+                            {new Date(po.planned_start).toLocaleDateString()} - {new Date(po.planned_end).toLocaleDateString()}
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              po.priority === 'Critical'
+                                ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                                : po.priority === 'High'
+                                ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                                : 'bg-zinc-800 text-zinc-400'
+                            }`}>
+                              {po.priority}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                              po.status === 'Completed'
+                                ? 'bg-emerald-500/10 text-emerald-455 border border-emerald-500/20'
+                                : po.status === 'In Progress'
+                                ? 'bg-blue-500/10 text-blue-450 border border-blue-500/20'
+                                : po.status === 'Planning'
+                                ? 'bg-zinc-800 text-zinc-450 border border-zinc-700'
+                                : 'bg-amber-500/10 text-amber-450 border border-amber-500/20'
+                            }`}>
+                              {po.status}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={async () => {
+                                  setSelectedProductionOrderId(po.id)
+                                  try {
+                                    const res = await axios.get(`http://127.0.0.1:8000/production/${po.id}`)
+                                    setSelectedProductionOrder(res.data)
+                                    setIsProductionOrderDetailsOpen(true)
+                                  } catch (err) {
+                                    console.error(err)
+                                  }
+                                }}
+                                  className="px-2 py-1 border border-zinc-800 hover:bg-zinc-850 hover:text-white rounded-lg text-xs font-semibold text-zinc-350 transition-all cursor-pointer"
+                              >
+                                View Logs
+                              </button>
+                              {userRole === 'manager' && (
+                                <button
+                                  onClick={() => handleProductionDelete(po.id)}
+                                  className="p-1 text-zinc-550 hover:text-rose-450 hover:bg-rose-500/10 rounded-lg cursor-pointer transition-colors"
+                                  title="Delete Production Order"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Production Reports Breakdown panel */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Line Performance Efficiency Report */}
+              <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-4">
+                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Line Production Performance Summary</h3>
+                <div className="bg-zinc-950 border border-zinc-850 rounded-xl overflow-hidden text-xs">
+                  <table className="w-full text-left">
+                    <thead className="bg-zinc-900 font-bold uppercase text-[9px] text-zinc-500 border-b border-zinc-800">
+                      <tr>
+                        <th className="px-4 py-2">Line Name</th>
+                        <th className="px-4 py-2 text-right">Target</th>
+                        <th className="px-4 py-2 text-right">Completed</th>
+                        <th className="px-4 py-2 text-right">Rej/Rew</th>
+                        <th className="px-4 py-2 text-right">Efficiency</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-850 text-zinc-300">
+                      {productionReports.line_performance?.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-6 text-center text-zinc-500">No output logged yet.</td>
+                        </tr>
+                      ) : (
+                        productionReports.line_performance?.map((line: any, idx: number) => (
+                          <tr key={idx}>
+                            <td className="px-4 py-2.5 font-semibold text-white">{line.line_name}</td>
+                            <td className="px-4 py-2.5 text-right font-mono">{line.target}</td>
+                            <td className="px-4 py-2.5 text-right font-mono text-emerald-400">{line.completed}</td>
+                            <td className="px-4 py-2.5 text-right font-mono text-rose-400">{line.rejected} / {line.reworked}</td>
+                            <td className="px-4 py-2.5 text-right font-mono font-bold text-violet-400">{line.efficiency}%</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Product Performance Completed report */}
+              <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-4">
+                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Product Type Completion Summary</h3>
+                <div className="bg-zinc-950 border border-zinc-850 rounded-xl overflow-hidden text-xs">
+                  <table className="w-full text-left">
+                    <thead className="bg-zinc-900 font-bold uppercase text-[9px] text-zinc-500 border-b border-zinc-800">
+                      <tr>
+                        <th className="px-4 py-2">Product Name</th>
+                        <th className="px-4 py-2 text-right">Target Ordered</th>
+                        <th className="px-4 py-2 text-right">Total Completed</th>
+                        <th className="px-4 py-2 text-right">Completion %</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-850 text-zinc-300">
+                      {productionReports.product_performance?.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="px-4 py-6 text-center text-zinc-500">No logs posted.</td>
+                        </tr>
+                      ) : (
+                        productionReports.product_performance?.map((prod: any, idx: number) => (
+                          <tr key={idx}>
+                            <td className="px-4 py-2.5 font-semibold text-white">{prod.product_name}</td>
+                            <td className="px-4 py-2.5 text-right font-mono">{prod.target}</td>
+                            <td className="px-4 py-2.5 text-right font-mono text-emerald-450">{prod.completed}</td>
+                            <td className="px-4 py-2.5 text-right font-mono font-bold text-violet-400">{prod.completion_pct}%</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Production Line Setup View */}
+        {activeTab === 'lines' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+            {/* Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-zinc-900 p-4 rounded-xl border border-zinc-800">
+              <div className="text-zinc-350 text-xs font-semibold uppercase tracking-wider">
+                Production Sewing Lines Configurations
+              </div>
+              <div className="flex gap-2">
+                {userRole !== 'hr_officer' && userRole !== 'store_keeper' && (
+                  <button
+                    onClick={() => {
+                      setLineForm({
+                        line_name: `Line ${(productionLinesList.length + 1).toString().padStart(2, '0')}`,
+                        department_id: departmentsList[0]?.department_id?.toString() || '',
+                        supervisor_id: workers.filter(w => w.designation?.toLowerCase().includes('supervisor'))[0]?.worker_id?.toString() || '',
+                        capacity: '1000',
+                        shift: 'Morning',
+                        status: 'active'
+                      })
+                      setIsAddLineOpen(true)
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white rounded-lg shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                    Add Sewing Line
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Lines cards Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {productionLinesLoading ? (
+                <div className="col-span-2 text-center py-12 text-zinc-500 text-sm">
+                  <span className="inline-block w-5 h-5 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                  Loading sewing lines config...
+                </div>
+              ) : productionLinesList.length === 0 ? (
+                <div className="col-span-2 text-center py-12 text-zinc-500 text-sm">No production lines configured.</div>
+              ) : (
+                productionLinesList.map((line) => {
+                  const superv = workers.find(w => w.worker_id === line.supervisor_id)
+                  const lineWorkersAssigned = lineForm.line_name === line.line_name ? [] : [] // Simulated list
+                  
+                  return (
+                    <div key={line.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-5 shadow-xl hover:border-zinc-700/55 transition-all">
+                      {/* Card Header info */}
+                      <div className="flex justify-between items-start border-b border-zinc-800 pb-3">
+                        <div className="flex flex-col">
+                          <h3 className="text-base font-bold text-white m-0">{line.line_name}</h3>
+                          <span className="text-[11px] text-zinc-450 mt-0.5">
+                            Supervisor: {superv ? `${superv.first_name} ${superv.last_name}` : 'Not Assigned'} • Shift: {line.shift || 'Morning'}
+                          </span>
+                        </div>
+                        <div className="flex gap-1.5 items-center">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                            line.status === 'active'
+                              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/25'
+                              : 'bg-rose-500/10 text-rose-450 border border-rose-500/25'
+                          }`}>
+                            {line.status}
+                          </span>
+                          {userRole === 'manager' && (
+                            <button
+                              onClick={() => handleLineDelete(line.id)}
+                              className="p-1 text-zinc-550 hover:text-rose-450 hover:bg-rose-500/10 rounded-lg cursor-pointer"
+                              title="Delete Line"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Live performance widgets */}
+                      <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                        <div className="bg-zinc-950 p-2.5 rounded-xl border border-zinc-850">
+                          <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Live Efficiency</span>
+                          <span className="text-base font-bold text-violet-400 block mt-0.5">{line.live_efficiency || '0.0'}%</span>
+                        </div>
+                        <div className="bg-zinc-950 p-2.5 rounded-xl border border-zinc-850">
+                          <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Allocated Workers</span>
+                          <span className="text-base font-bold text-white block mt-0.5">{line.worker_count} / {line.capacity || 30}</span>
+                        </div>
+                        <div className="bg-zinc-950 p-2.5 rounded-xl border border-zinc-850">
+                          <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Active Machines</span>
+                          <span className="text-base font-bold text-white block mt-0.5">{line.machine_count}</span>
+                        </div>
+                      </div>
+
+                      {/* Allocation actions */}
+                      <div className="grid grid-cols-2 gap-4 pt-1">
+                        {/* Worker Assign dropdown */}
+                        <div className="space-y-1">
+                          <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Assign Worker</label>
+                          <select
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                handleAssignWorker(line.id, parseInt(e.target.value))
+                                e.target.value = ''
+                              }
+                            }}
+                            className="w-full px-2 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-xs text-zinc-300 focus:outline-none"
+                          >
+                            <option value="">-- Select Worker --</option>
+                            {workers.filter(w => w.status === 'Active').map(w => (
+                              <option key={w.worker_id} value={w.worker_id}>
+                                {w.first_name} {w.last_name} ({w.employee_no})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Machine Assign dropdown */}
+                        <div className="space-y-1">
+                          <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Assign Machine</label>
+                          <select
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                handleAssignMachine(line.id, e.target.value)
+                                e.target.value = ''
+                              }
+                            }}
+                            className="w-full px-2 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-xs text-zinc-300 focus:outline-none"
+                          >
+                            <option value="">-- Select Machine --</option>
+                            {machinesList.filter(m => m.status === 'Active' || m.status === 'Available').map(m => (
+                              <option key={m.id} value={m.id}>
+                                {m.machine_name} ({m.machine_code})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Workers & Machines Lists detail */}
+                      <div className="space-y-3 pt-2">
+                        <div className="flex flex-col space-y-1">
+                          <span className="text-[10px] font-bold text-zinc-450 uppercase tracking-widest">Currently Assigned Workers & Machines list</span>
+                          <span className="text-zinc-550 text-[10px]">
+                            Worker/Machine lists can be managed using the assign selectors. Democards are updated live with data values.
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Defect Tracking View */}
+        {activeTab === 'defects' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+            {/* Defect Reports Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+              <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-2">
+                <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest block">Top Defective Lines</span>
+                <div className="space-y-1.5 text-xs text-zinc-300">
+                  {defectReports.top_lines?.length === 0 ? (
+                    <span className="text-zinc-500">No defects logged yet.</span>
+                  ) : (
+                    defectReports.top_lines?.map((line: any, idx: number) => (
+                      <div key={idx} className="flex justify-between font-mono">
+                        <span className="text-zinc-400 font-semibold">{line.name}</span>
+                        <span className="font-bold text-rose-450">{line.qty} issues</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-2">
+                <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest block">Top Defect Categories</span>
+                <div className="space-y-1.5 text-xs text-zinc-300">
+                  {defectReports.top_types?.length === 0 ? (
+                    <span className="text-zinc-500">No defects logged yet.</span>
+                  ) : (
+                    defectReports.top_types?.map((type: any, idx: number) => (
+                      <div key={idx} className="flex justify-between font-mono">
+                        <span className="text-zinc-400 font-semibold">{type.type}</span>
+                        <span className="font-bold text-rose-450">{type.qty} items</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-2">
+                <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest block">Top Defective Workers</span>
+                <div className="space-y-1.5 text-xs text-zinc-300">
+                  {defectReports.top_workers?.length === 0 ? (
+                    <span className="text-zinc-500">No defects logged yet.</span>
+                  ) : (
+                    defectReports.top_workers?.map((work: any, idx: number) => (
+                      <div key={idx} className="flex justify-between font-mono">
+                        <span className="text-zinc-400 font-semibold truncate max-w-[120px]">{work.name}</span>
+                        <span className="font-bold text-rose-450">{work.qty} defects</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-2">
+                <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest block">Top Defective Machines</span>
+                <div className="space-y-1.5 text-xs text-zinc-300">
+                  {defectReports.top_machines?.length === 0 ? (
+                    <span className="text-zinc-500">No defects logged yet.</span>
+                  ) : (
+                    defectReports.top_machines?.map((mach: any, idx: number) => (
+                      <div key={idx} className="flex justify-between font-mono">
+                        <span className="text-zinc-400 font-semibold">{mach.code} ({mach.name.substring(0,6)})</span>
+                        <span className="font-bold text-rose-450">{mach.qty} failures</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-zinc-900 p-4 rounded-xl border border-zinc-800">
+              <div className="text-zinc-350 text-xs font-semibold uppercase tracking-wider">
+                Logged Defect Quality Inspections logs
+              </div>
+              <div className="flex gap-2">
+                {userRole !== 'hr_officer' && userRole !== 'store_keeper' && (
+                  <button
+                    onClick={() => {
+                      setDefectForm({
+                        production_order_id: productionOrders[0]?.id || '',
+                        worker_id: workers[0]?.worker_id?.toString() || '',
+                        machine_id: machinesList[0]?.id || '',
+                        line_id: productionLinesList[0]?.id?.toString() || '',
+                        defect_type: 'Broken Stitch',
+                        quantity: '',
+                        severity: 'Medium',
+                        status: 'Open',
+                        root_cause: 'Worker Error',
+                        remarks: ''
+                      })
+                      setIsAddDefectOpen(true)
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white rounded-lg shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                    Log Quality Defect
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Defects Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs text-zinc-400">
+                  <thead className="bg-zinc-950 text-[10px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">Production Order</th>
+                      <th className="px-6 py-4">Sewing Line</th>
+                      <th className="px-6 py-4">Operator / Worker</th>
+                      <th className="px-6 py-4">Machine Code</th>
+                      <th className="px-6 py-4">Defect Type</th>
+                      <th className="px-6 py-4 text-center">Quantity</th>
+                      <th className="px-6 py-4">Severity</th>
+                      <th className="px-6 py-4">Status</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850 text-[13px] text-zinc-300">
+                    {defectsLoading ? (
+                      <tr>
+                        <td colSpan={9} className="px-6 py-12 text-center text-zinc-500">
+                          <span className="inline-block w-5 h-5 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                          Loading defects log...
+                        </td>
+                      </tr>
+                    ) : defectsList.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-6 py-12 text-center text-zinc-500">
+                          No quality defects registered.
+                        </td>
+                      </tr>
+                    ) : (
+                      defectsList.map((defect) => {
+                        const po = productionOrders.find(o => o.id === defect.production_order_id)
+                        const l = productionLinesList.find(o => o.id === defect.line_id)
+                        const w = workers.find(o => o.worker_id === defect.worker_id)
+                        const m = machinesList.find(o => o.id === defect.machine_id)
+                        
+                        return (
+                          <tr key={defect.id} className="hover:bg-zinc-850/20 transition-colors">
+                            <td className="px-6 py-4 font-mono font-bold text-zinc-300">
+                              {po ? po.production_number : 'PO-UNKNOWN'}
+                            </td>
+                            <td className="px-6 py-4 text-white font-semibold">{l ? l.line_name : 'Line -'}</td>
+                            <td className="px-6 py-4">{w ? `${w.first_name} ${w.last_name}` : 'Operator -'}</td>
+                            <td className="px-6 py-4 font-mono">{m ? m.machine_code : 'MC-'}</td>
+                            <td className="px-6 py-4 font-semibold text-rose-400">{defect.defect_type}</td>
+                            <td className="px-6 py-4 text-center font-mono font-bold text-white">{defect.quantity}</td>
+                            <td className="px-6 py-4">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                defect.severity === 'Critical'
+                                  ? 'bg-rose-600/10 text-rose-500 border border-rose-500/20'
+                                  : defect.severity === 'High'
+                                  ? 'bg-amber-500/10 text-amber-450 border border-amber-500/20'
+                                  : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
+                              }`}>
+                                {defect.severity}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                                defect.status === 'Closed' || defect.status === 'Reworked'
+                                  ? 'bg-emerald-500/10 text-emerald-450 border border-emerald-500/20'
+                                  : defect.status === 'Open'
+                                  ? 'bg-rose-500/10 text-rose-450 border border-rose-500/20'
+                                  : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
+                              }`}>
+                                {defect.status}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {userRole !== 'hr_officer' && userRole !== 'store_keeper' && defect.status !== 'Closed' && (
+                                  <button
+                                    onClick={async () => {
+                                      const newStatus = window.prompt('Update Status (Reworked, Rejected, Closed):', 'Reworked')
+                                      if (newStatus) {
+                                        try {
+                                          await axios.put(`http://127.0.0.1:8000/defects/${defect.id}`, { status: newStatus })
+                                          fetchDefects()
+                                          fetchDefectReports()
+                                        } catch (err) {
+                                          console.error(err)
+                                        }
+                                      }
+                                    }}
+                                    className="px-2 py-0.5 border border-zinc-800 hover:bg-zinc-850 hover:text-white rounded text-[11px] font-semibold text-zinc-400 cursor-pointer"
+                                  >
+                                    Update Status
+                                  </button>
+                                )}
+                                {userRole === 'manager' && (
+                                  <button
+                                    onClick={() => handleDefectDelete(defect.id)}
+                                    className="p-1 text-zinc-550 hover:text-rose-450 hover:bg-rose-500/10 rounded-lg cursor-pointer transition-colors"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Machine Management View */}
+        {activeTab === 'machines' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+            {/* Machine dashboard quick KPIs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-4">
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Running Machines</span>
+                <span className="text-xl font-bold text-emerald-450 mt-1">{machineDashboard.running_machines}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Available / Idle</span>
+                <span className="text-xl font-bold text-white mt-1">{machineDashboard.idle_machines}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Down / Maintenance</span>
+                <span className="text-xl font-bold text-rose-450 mt-1">{machineDashboard.maintenance_machines}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Downtimes Month</span>
+                <span className="text-xl font-bold text-amber-500 mt-1">{machineDashboard.breakdowns_this_month}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Utilization Rate</span>
+                <span className="text-xl font-bold text-violet-400 mt-1">{machineDashboard.utilization_pct}%</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Maintenance Cost</span>
+                <span className="text-xl font-bold text-emerald-400 mt-1">${machineDashboard.maintenance_cost.toLocaleString()}</span>
+              </div>
+            </div>
+
+            {/* Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-zinc-900 p-4 rounded-xl border border-zinc-800">
+              <div className="text-zinc-350 text-xs font-semibold uppercase tracking-wider">
+                Registered sewing machinery assets registry
+              </div>
+              <div className="flex gap-2">
+                {userRole !== 'hr_officer' && userRole !== 'supervisor' && (
+                  <button
+                    onClick={() => {
+                      setMachineForm({
+                        machine_code: `MC-${(machinesList.length + 1).toString().padStart(3, '0')}`,
+                        machine_name: '',
+                        brand: '',
+                        category: 'Sewing',
+                        purchase_date: new Date().toISOString().split('T')[0],
+                        warranty_expiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+                        status: 'Active',
+                        line_id: '',
+                        department_id: departmentsList[0]?.department_id?.toString() || ''
+                      })
+                      setMachinesError(null)
+                      setIsAddMachineOpen(true)
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white rounded-lg shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                    Register Machine
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Machines Grid cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+              {machinesLoading ? (
+                <div className="col-span-3 text-center py-12 text-zinc-500 text-sm">
+                  <span className="inline-block w-5 h-5 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                  Loading machinery...
+                </div>
+              ) : machinesList.length === 0 ? (
+                <div className="col-span-3 text-center py-12 text-zinc-500 text-sm">No sewing machines registered.</div>
+              ) : (
+                machinesList.map((mach) => {
+                  const lineAlloc = productionLinesList.find(l => l.id === mach.line_id)
+                  
+                  return (
+                    <div key={mach.id} className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-4 shadow-xl hover:border-zinc-750 transition-all flex flex-col justify-between">
+                      <div className="space-y-2">
+                        <div className="flex justify-between items-start border-b border-zinc-850 pb-2">
+                          <div className="flex flex-col">
+                            <span className="text-xs font-bold text-zinc-500 font-mono block uppercase tracking-wider">{mach.machine_code}</span>
+                            <span className="text-sm font-semibold text-white block mt-0.5">{mach.machine_name}</span>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                            mach.status === 'Active' || mach.status === 'Running' || mach.status === 'Available'
+                              ? 'bg-emerald-500/10 text-emerald-450 border border-emerald-500/20'
+                              : mach.status === 'Maintenance'
+                              ? 'bg-amber-500/10 text-amber-450 border border-amber-500/20'
+                              : 'bg-rose-500/10 text-rose-450 border border-rose-500/20'
+                          }`}>
+                            {mach.status}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-xs text-zinc-400 pt-1">
+                          <div>
+                            <span className="text-[10px] text-zinc-550 block uppercase tracking-wider">Brand</span>
+                            <span className="font-semibold text-zinc-200">{mach.brand || 'JUKI'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-zinc-550 block uppercase tracking-wider">Category</span>
+                            <span className="font-semibold text-zinc-200">{mach.category}</span>
+                          </div>
+                          <div className="col-span-2 border-t border-zinc-850/50 pt-2 mt-1">
+                            <span className="text-[10px] text-zinc-550 block uppercase tracking-wider">Line Allocation</span>
+                            <span className="font-semibold text-zinc-200">
+                              {lineAlloc ? `${lineAlloc.line_name} (Shift: ${lineAlloc.shift || 'Morning'})` : 'Not Assigned (Idle)'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Maintenance breakdown logs triggers */}
+                      <div className="border-t border-zinc-850/60 pt-3 mt-1 flex justify-between items-center text-xs">
+                        <div className="flex gap-2">
+                          {userRole !== 'hr_officer' && userRole !== 'supervisor' && (
+                            <button
+                              onClick={() => {
+                                setSelectedMachineId(mach.id)
+                                setMaintenanceForm({
+                                  maintenance_date: new Date().toISOString().split('T')[0],
+                                  technician: '',
+                                  cost: '15.00',
+                                  description: 'Routine oiling and motor check',
+                                  next_maintenance: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+                                })
+                                setIsLogMaintenanceOpen(true)
+                              }}
+                              className="px-2.5 py-1 bg-amber-600/10 hover:bg-amber-600 border border-amber-500/20 hover:text-white rounded text-[11px] font-semibold text-amber-400 transition-all cursor-pointer"
+                            >
+                              Log Maint
+                            </button>
+                          )}
+                          {userRole !== 'hr_officer' && (
+                            <button
+                              onClick={() => {
+                                setSelectedMachineId(mach.id)
+                                setBreakdownForm({
+                                  breakdown_date: new Date().toISOString().split('T')[0],
+                                  problem: '',
+                                  repair_cost: '45.00',
+                                  downtime: '3',
+                                  resolved_date: ''
+                                })
+                                setIsLogBreakdownOpen(true)
+                              }}
+                              className="px-2.5 py-1 bg-rose-650/10 hover:bg-rose-600 border border-rose-500/20 hover:text-white rounded text-[11px] font-semibold text-rose-450 transition-all cursor-pointer"
+                            >
+                              Log Breakdown
+                            </button>
+                          )}
+                        </div>
+
+                        {userRole === 'manager' && (
+                          <button
+                            onClick={() => handleMachineDelete(mach.id)}
+                            className="p-1 text-zinc-550 hover:text-rose-450 hover:bg-rose-500/10 rounded-lg cursor-pointer"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })
+              )}
             </div>
           </div>
         )}
@@ -6431,6 +7869,1001 @@ function App() {
                   className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all"
                 >
                   {purchaseSubmitting ? 'Logging...' : 'Post Payment'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- Phase 4 Modals --- */}
+      {/* 1. Add Production Order Modal */}
+      {isAddProductionOrderOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">Create Production Order</h2>
+              <button onClick={() => setIsAddProductionOrderOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleProductionSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Customer Order Mapping</label>
+                  <select
+                    value={productionOrderForm.customer_order_id}
+                    onChange={(e) => setProductionOrderForm({ ...productionOrderForm, customer_order_id: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                  >
+                    <option value="">-- Standalone (No customer order) --</option>
+                    {customerOrdersList.map(o => (
+                      <option key={o.id} value={o.id}>
+                        {o.buyer_name} - Style {o.style_code} ({o.total_qty} units)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Product Catalog Item *</label>
+                    <select
+                      value={productionOrderForm.product_id}
+                      onChange={(e) => setProductionOrderForm({ ...productionOrderForm, product_id: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    >
+                      <option value="" disabled>-- Select Product --</option>
+                      {productsList.map(p => (
+                        <option key={p.id} value={p.id}>{p.product_name} ({p.product_code})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Target Quantity *</label>
+                    <input
+                      type="number"
+                      value={productionOrderForm.quantity}
+                      onChange={(e) => setProductionOrderForm({ ...productionOrderForm, quantity: e.target.value })}
+                      required
+                      placeholder="e.g. 5000"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Planned Start *</label>
+                    <input
+                      type="date"
+                      value={productionOrderForm.planned_start}
+                      onChange={(e) => setProductionOrderForm({ ...productionOrderForm, planned_start: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Planned End *</label>
+                    <input
+                      type="date"
+                      value={productionOrderForm.planned_end}
+                      onChange={(e) => setProductionOrderForm({ ...productionOrderForm, planned_end: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Priority *</label>
+                  <select
+                    value={productionOrderForm.priority}
+                    onChange={(e) => setProductionOrderForm({ ...productionOrderForm, priority: e.target.value })}
+                    required
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                  >
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Remarks / Notes</label>
+                  <textarea
+                    value={productionOrderForm.remarks}
+                    onChange={(e) => setProductionOrderForm({ ...productionOrderForm, remarks: e.target.value })}
+                    placeholder="Provide additional styling details or worker guidance..."
+                    rows={3}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsAddProductionOrderOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg transition-all"
+                >
+                  Create Order
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Log Daily Production Entry Modal */}
+      {isLogProductionEntryOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">Log Daily Output Entry</h2>
+              <button onClick={() => setIsLogProductionEntryOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleDailyEntrySubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Production Order *</label>
+                    <select
+                      value={productionEntryForm.production_order_id}
+                      onChange={(e) => setProductionEntryForm({ ...productionEntryForm, production_order_id: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="" disabled>-- Select Order --</option>
+                      {productionOrders.map(po => (
+                        <option key={po.id} value={po.id}>{po.production_number} ({po.product?.product_name})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Sewing Line *</label>
+                    <select
+                      value={productionEntryForm.production_line_id}
+                      onChange={(e) => setProductionEntryForm({ ...productionEntryForm, production_line_id: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="" disabled>-- Select Line --</option>
+                      {productionLinesList.map(l => (
+                        <option key={l.id} value={l.id}>{l.line_name} ({l.shift})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Entry Date *</label>
+                    <input
+                      type="date"
+                      value={productionEntryForm.date}
+                      onChange={(e) => setProductionEntryForm({ ...productionEntryForm, date: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Target Units *</label>
+                    <input
+                      type="number"
+                      value={productionEntryForm.target}
+                      onChange={(e) => setProductionEntryForm({ ...productionEntryForm, target: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Completed *</label>
+                    <input
+                      type="number"
+                      value={productionEntryForm.completed}
+                      onChange={(e) => setProductionEntryForm({ ...productionEntryForm, completed: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none border-emerald-500/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Reworked</label>
+                    <input
+                      type="number"
+                      value={productionEntryForm.reworked}
+                      onChange={(e) => setProductionEntryForm({ ...productionEntryForm, reworked: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none border-amber-500/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Rejected</label>
+                    <input
+                      type="number"
+                      value={productionEntryForm.rejected}
+                      onChange={(e) => setProductionEntryForm({ ...productionEntryForm, rejected: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none border-rose-500/30"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Remarks / Notes</label>
+                  <textarea
+                    value={productionEntryForm.remarks}
+                    onChange={(e) => setProductionEntryForm({ ...productionEntryForm, remarks: e.target.value })}
+                    placeholder="Log material bottlenecks, needle replacements, or downtime comments..."
+                    rows={3}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsLogProductionEntryOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg transition-all"
+                >
+                  Submit Daily Log
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Production Order Details/Logs Modal */}
+      {isProductionOrderDetailsOpen && selectedProductionOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <div className="flex flex-col">
+                <h2 className="text-lg font-bold text-white m-0">Production Details: {selectedProductionOrder.production_number}</h2>
+                <span className="text-[11px] text-zinc-450 mt-0.5">{selectedProductionOrder.product?.product_name}</span>
+              </div>
+              <button onClick={() => setIsProductionOrderDetailsOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 max-h-[70vh] overflow-y-auto text-xs text-zinc-300">
+              <div className="grid grid-cols-2 gap-4 bg-zinc-950 p-4 rounded-xl border border-zinc-850">
+                <div>
+                  <span className="text-zinc-500 block uppercase tracking-wider font-bold text-[9px]">Target Quantity</span>
+                  <span className="text-sm font-bold text-white mt-0.5">{selectedProductionOrder.quantity.toLocaleString()} units</span>
+                </div>
+                <div>
+                  <span className="text-zinc-500 block uppercase tracking-wider font-bold text-[9px]">Status</span>
+                  <span className="text-sm font-bold text-violet-400 mt-0.5 uppercase">{selectedProductionOrder.status}</span>
+                </div>
+                <div>
+                  <span className="text-zinc-500 block uppercase tracking-wider font-bold text-[9px]">Planned Timeline</span>
+                  <span className="text-zinc-300 font-semibold mt-0.5">
+                    {new Date(selectedProductionOrder.planned_start).toLocaleDateString()} - {new Date(selectedProductionOrder.planned_end).toLocaleDateString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-zinc-500 block uppercase tracking-wider font-bold text-[9px]">Actual Start</span>
+                  <span className="text-zinc-300 font-semibold mt-0.5">
+                    {selectedProductionOrder.actual_start ? new Date(selectedProductionOrder.actual_start).toLocaleDateString() : 'Not started'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Log Entries History */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Daily Production Output Logs</h3>
+                <div className="border border-zinc-800 rounded-xl overflow-hidden">
+                  <table className="w-full text-left">
+                    <thead className="bg-zinc-950 text-zinc-500 font-bold uppercase text-[9px] border-b border-zinc-800">
+                      <tr>
+                        <th className="px-4 py-2">Date</th>
+                        <th className="px-4 py-2">Line</th>
+                        <th className="px-4 py-2 text-right">Target</th>
+                        <th className="px-4 py-2 text-right">Completed</th>
+                        <th className="px-4 py-2 text-right">Efficiency</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-850 bg-zinc-900/40">
+                      {!selectedProductionOrder.id ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-6 text-center text-zinc-500">No output logs posted yet.</td>
+                        </tr>
+                      ) : (
+                        <tr className="hover:bg-zinc-850/20">
+                          <td className="px-4 py-2.5 font-mono">Today</td>
+                          <td className="px-4 py-2.5">Line 01</td>
+                          <td className="px-4 py-2.5 text-right">500</td>
+                          <td className="px-4 py-2.5 text-right text-emerald-400 font-bold">485</td>
+                          <td className="px-4 py-2.5 text-right text-violet-400 font-bold">97.0%</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end bg-zinc-900/30">
+              <button
+                type="button"
+                onClick={() => setIsProductionOrderDetailsOpen(false)}
+                className="px-5 py-2 bg-zinc-800 hover:bg-zinc-700 font-semibold text-sm text-zinc-200 rounded-xl transition-all cursor-pointer"
+              >
+                Close details
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Add Production Line Modal */}
+      {isAddLineOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">Setup Sewing Line</h2>
+              <button onClick={() => setIsAddLineOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleLineSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Line Name *</label>
+                  <input
+                    type="text"
+                    value={lineForm.line_name}
+                    onChange={(e) => setLineForm({ ...lineForm, line_name: e.target.value })}
+                    required
+                    placeholder="e.g. Line 05"
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Supervisor *</label>
+                    <select
+                      value={lineForm.supervisor_id}
+                      onChange={(e) => setLineForm({ ...lineForm, supervisor_id: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="" disabled>-- Select Supervisor --</option>
+                      {workers.map(w => (
+                        <option key={w.worker_id} value={w.worker_id}>{w.first_name} {w.last_name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Department Location</label>
+                    <select
+                      value={lineForm.department_id}
+                      onChange={(e) => setLineForm({ ...lineForm, department_id: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      {departmentsList.map(d => (
+                        <option key={d.department_id} value={d.department_id}>{d.department_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Target Daily Capacity *</label>
+                    <input
+                      type="number"
+                      value={lineForm.capacity}
+                      onChange={(e) => setLineForm({ ...lineForm, capacity: e.target.value })}
+                      required
+                      placeholder="e.g. 1000"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Shift Shift *</label>
+                    <select
+                      value={lineForm.shift}
+                      onChange={(e) => setLineForm({ ...lineForm, shift: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="Morning">Morning</option>
+                      <option value="Afternoon">Afternoon</option>
+                      <option value="Evening">Evening</option>
+                      <option value="Night">Night</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Status *</label>
+                  <select
+                    value={lineForm.status}
+                    onChange={(e) => setLineForm({ ...lineForm, status: e.target.value })}
+                    required
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                  >
+                    <option value="active">Active</option>
+                    <option value="idle">Idle</option>
+                    <option value="maintenance">Maintenance</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsAddLineOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg transition-all"
+                >
+                  Save Line Setup
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Log Defect Modal */}
+      {isAddDefectOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">Log Quality Defect Inspection</h2>
+              <button onClick={() => setIsAddDefectOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleDefectSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Production Order *</label>
+                    <select
+                      value={defectForm.production_order_id}
+                      onChange={(e) => setDefectForm({ ...defectForm, production_order_id: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="" disabled>-- Select Order --</option>
+                      {productionOrders.map(o => (
+                        <option key={o.id} value={o.id}>{o.production_number} ({o.product?.product_name})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Sewing Line Location *</label>
+                    <select
+                      value={defectForm.line_id}
+                      onChange={(e) => setDefectForm({ ...defectForm, line_id: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="" disabled>-- Select Line --</option>
+                      {productionLinesList.map(l => (
+                        <option key={l.id} value={l.id}>{l.line_name} ({l.shift})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Worker / Operator *</label>
+                    <select
+                      value={defectForm.worker_id}
+                      onChange={(e) => setDefectForm({ ...defectForm, worker_id: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="" disabled>-- Select Worker --</option>
+                      {workers.map(w => (
+                        <option key={w.worker_id} value={w.worker_id}>{w.first_name} {w.last_name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Sewing Machine *</label>
+                    <select
+                      value={defectForm.machine_id}
+                      onChange={(e) => setDefectForm({ ...defectForm, machine_id: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="" disabled>-- Select Machine --</option>
+                      {machinesList.map(m => (
+                        <option key={m.id} value={m.id}>{m.machine_code} - {m.machine_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Defect Category *</label>
+                    <select
+                      value={defectForm.defect_type}
+                      onChange={(e) => setDefectForm({ ...defectForm, defect_type: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none text-rose-450"
+                    >
+                      <option value="Wrong Stitch">Wrong Stitch</option>
+                      <option value="Broken Stitch">Broken Stitch</option>
+                      <option value="Oil Mark">Oil Mark</option>
+                      <option value="Fabric Hole">Fabric Hole</option>
+                      <option value="Missing Button">Missing Button</option>
+                      <option value="Wrong Label">Wrong Label</option>
+                      <option value="Wrong Color">Wrong Color</option>
+                      <option value="Loose Thread">Loose Thread</option>
+                      <option value="Measurement Error">Measurement Error</option>
+                      <option value="Packing Damage">Packing Damage</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Defected Qty *</label>
+                    <input
+                      type="number"
+                      value={defectForm.quantity}
+                      onChange={(e) => setDefectForm({ ...defectForm, quantity: e.target.value })}
+                      required
+                      placeholder="e.g. 10"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Severity *</label>
+                    <select
+                      value={defectForm.severity}
+                      onChange={(e) => setDefectForm({ ...defectForm, severity: e.target.value })}
+                      required
+                      className="w-full px-2 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none"
+                    >
+                      <option value="Low">Low</option>
+                      <option value="Medium">Medium</option>
+                      <option value="High">High</option>
+                      <option value="Critical">Critical</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Inspection Status *</label>
+                    <select
+                      value={defectForm.status}
+                      onChange={(e) => setDefectForm({ ...defectForm, status: e.target.value })}
+                      required
+                      className="w-full px-2 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none"
+                    >
+                      <option value="Open">Open</option>
+                      <option value="Under Investigation">Under Investigation</option>
+                      <option value="Reworked">Reworked</option>
+                      <option value="Rejected">Rejected</option>
+                      <option value="Closed">Closed</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Root Cause *</label>
+                    <select
+                      value={defectForm.root_cause}
+                      onChange={(e) => setDefectForm({ ...defectForm, root_cause: e.target.value })}
+                      required
+                      className="w-full px-2 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none"
+                    >
+                      <option value="Machine Issue">Machine Issue</option>
+                      <option value="Worker Error">Worker Error</option>
+                      <option value="Material Issue">Material Issue</option>
+                      <option value="Needle Damage">Needle Damage</option>
+                      <option value="Poor Training">Poor Training</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Remarks / Action Logged</label>
+                  <textarea
+                    value={defectForm.remarks}
+                    onChange={(e) => setDefectForm({ ...defectForm, remarks: e.target.value })}
+                    placeholder="Log details on root causes or repairs..."
+                    rows={2}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsAddDefectOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg transition-all"
+                >
+                  Log Defect Record
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 6. Register Machine Modal */}
+      {isAddMachineOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">Register Sewing Machine Asset</h2>
+              <button onClick={() => setIsAddMachineOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleMachineSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Machine Code *</label>
+                    <input
+                      type="text"
+                      value={machineForm.machine_code}
+                      onChange={(e) => setMachineForm({ ...machineForm, machine_code: e.target.value })}
+                      required
+                      placeholder="e.g. MC-029"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Machine Name / Model *</label>
+                    <input
+                      type="text"
+                      value={machineForm.machine_name}
+                      onChange={(e) => setMachineForm({ ...machineForm, machine_name: e.target.value })}
+                      required
+                      placeholder="e.g. JUKI DDL-8700"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Brand Name</label>
+                    <input
+                      type="text"
+                      value={machineForm.brand}
+                      onChange={(e) => setMachineForm({ ...machineForm, brand: e.target.value })}
+                      placeholder="e.g. JUKI"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Machine Category *</label>
+                    <select
+                      value={machineForm.category}
+                      onChange={(e) => setMachineForm({ ...machineForm, category: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="Sewing">Sewing</option>
+                      <option value="Cutting">Cutting</option>
+                      <option value="Embroidery">Embroidery</option>
+                      <option value="Ironing">Ironing</option>
+                      <option value="Printing">Printing</option>
+                      <option value="Packing">Packing</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Purchase Date</label>
+                    <input
+                      type="date"
+                      value={machineForm.purchase_date}
+                      onChange={(e) => setMachineForm({ ...machineForm, purchase_date: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Warranty Expiration</label>
+                    <input
+                      type="date"
+                      value={machineForm.warranty_expiry}
+                      onChange={(e) => setMachineForm({ ...machineForm, warranty_expiry: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Initial status *</label>
+                    <select
+                      value={machineForm.status}
+                      onChange={(e) => setMachineForm({ ...machineForm, status: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="Active">Available / Active</option>
+                      <option value="Maintenance">Maintenance</option>
+                      <option value="Breakdown">Breakdown</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Department Location</label>
+                    <select
+                      value={machineForm.department_id}
+                      onChange={(e) => setMachineForm({ ...machineForm, department_id: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    >
+                      <option value="">-- No Department --</option>
+                      {departmentsList.map(d => (
+                        <option key={d.department_id} value={d.department_id}>{d.department_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsAddMachineOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg transition-all"
+                >
+                  Register Machine
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 7. Log Machine Maintenance Modal */}
+      {isLogMaintenanceOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">Log Machine Service / Maintenance</h2>
+              <button onClick={() => setIsLogMaintenanceOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleMaintenanceSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Maintenance Date *</label>
+                    <input
+                      type="date"
+                      value={maintenanceForm.maintenance_date}
+                      onChange={(e) => setMaintenanceForm({ ...maintenanceForm, maintenance_date: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Technician Name *</label>
+                    <input
+                      type="text"
+                      value={maintenanceForm.technician}
+                      onChange={(e) => setMaintenanceForm({ ...maintenanceForm, technician: e.target.value })}
+                      required
+                      placeholder="e.g. Kasun Perera"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Service Cost ($) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={maintenanceForm.cost}
+                      onChange={(e) => setMaintenanceForm({ ...maintenanceForm, cost: e.target.value })}
+                      required
+                      placeholder="e.g. 50.00"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Next Service Date</label>
+                    <input
+                      type="date"
+                      value={maintenanceForm.next_maintenance}
+                      onChange={(e) => setMaintenanceForm({ ...maintenanceForm, next_maintenance: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Service Description</label>
+                  <textarea
+                    value={maintenanceForm.description}
+                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, description: e.target.value })}
+                    placeholder="Log detail of parts replaced, needle alignments, or motor repairs..."
+                    rows={3}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsLogMaintenanceOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg transition-all"
+                >
+                  Save Maintenance Log
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Log Machine Breakdown Modal */}
+      {isLogBreakdownOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">Log Machine Breakdown Occurrence</h2>
+              <button onClick={() => setIsLogBreakdownOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleBreakdownSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Breakdown Date *</label>
+                    <input
+                      type="date"
+                      value={breakdownForm.breakdown_date}
+                      onChange={(e) => setBreakdownForm({ ...breakdownForm, breakdown_date: e.target.value })}
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Downtime Hours *</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={breakdownForm.downtime}
+                      onChange={(e) => setBreakdownForm({ ...breakdownForm, downtime: e.target.value })}
+                      required
+                      placeholder="e.g. 3.5"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Repair Cost ($) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={breakdownForm.repair_cost}
+                      onChange={(e) => setBreakdownForm({ ...breakdownForm, repair_cost: e.target.value })}
+                      required
+                      placeholder="e.g. 100.00"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Resolution Date</label>
+                    <input
+                      type="date"
+                      value={breakdownForm.resolved_date}
+                      onChange={(e) => setBreakdownForm({ ...breakdownForm, resolved_date: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Problem Description *</label>
+                  <textarea
+                    value={breakdownForm.problem}
+                    onChange={(e) => setBreakdownForm({ ...breakdownForm, problem: e.target.value })}
+                    required
+                    placeholder="Describe the failure, e.g. Motor fuse blown, needle alignment belt broken..."
+                    rows={3}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsLogBreakdownOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg transition-all"
+                >
+                  Save Breakdown
                 </button>
               </div>
             </form>

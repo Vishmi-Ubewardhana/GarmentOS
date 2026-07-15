@@ -11,6 +11,10 @@ from app.routers.leave import router as leave_router
 from app.routers.inventory import router as inventory_router
 from app.routers.supplier import router as supplier_router
 from app.routers.purchase import router as purchase_router
+from app.routers.production import router as production_router
+from app.routers.production_line import router as production_line_router
+from app.routers.defect import router as defect_router
+from app.routers.machine import router as machine_router
 from app.crud.user import seed_demo_users
 
 # Automatically create database tables (if they don't exist)
@@ -48,6 +52,10 @@ app.include_router(leave_router, prefix="/leaves", tags=["Leaves"])
 app.include_router(inventory_router, prefix="/inventory", tags=["Inventory"])
 app.include_router(supplier_router, prefix="/suppliers", tags=["Suppliers"])
 app.include_router(purchase_router, prefix="", tags=["Purchase"])
+app.include_router(production_router, prefix="/production", tags=["Production"])
+app.include_router(production_line_router, prefix="/production-lines", tags=["Production Lines"])
+app.include_router(defect_router, prefix="/defects", tags=["Defect Tracking"])
+app.include_router(machine_router, prefix="/machines", tags=["Machine Management"])
 
 @app.on_event("startup")
 def startup_event():
