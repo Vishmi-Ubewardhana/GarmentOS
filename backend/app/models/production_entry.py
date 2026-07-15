@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, Integer, Date, DateTime, ForeignKey, text, Float
+from sqlalchemy import Column, Integer, Date, DateTime, ForeignKey, Text, text, Float
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from app.database import Base
@@ -21,7 +21,7 @@ class ProductionEntry(Base):
     reworked = Column(Integer, default=0, nullable=False)
     rejected = Column(Integer, default=0, nullable=False)
     efficiency = Column(Float, default=0.0, nullable=False)
-    remarks = Column(text().type, nullable=True)
+    remarks = Column(Text, nullable=True)
 
     # Relationships
     production_order = relationship("ProductionOrder", back_populates="entries")
