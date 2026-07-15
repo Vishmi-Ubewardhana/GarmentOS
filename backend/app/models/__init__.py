@@ -12,6 +12,10 @@ from .designation import Designation
 from .leave import Leave
 from .inventory_item import InventoryItem
 from .inventory_transaction import InventoryTransaction
+from .purchase_order import PurchaseOrder
+from .purchase_order_item import PurchaseOrderItem
+from .purchase_receipt import PurchaseReceipt
+from .purchase_payment import PurchasePayment
 
 __all__ = [
     "Supplier",
@@ -28,4 +32,8 @@ __all__ = [
     "Leave",
     "InventoryItem",
     "InventoryTransaction",
+    "PurchaseOrder",
+    "PurchaseOrderItem",
+    "PurchaseReceipt",
+    "PurchasePayment",
 ]

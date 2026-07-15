@@ -10,6 +10,7 @@ from app.routers.designation import router as designation_router
 from app.routers.leave import router as leave_router
 from app.routers.inventory import router as inventory_router
 from app.routers.supplier import router as supplier_router
+from app.routers.purchase import router as purchase_router
 from app.crud.user import seed_demo_users
 
 # Automatically create database tables (if they don't exist)
@@ -46,6 +47,7 @@ app.include_router(designation_router, prefix="/designations", tags=["Designatio
 app.include_router(leave_router, prefix="/leaves", tags=["Leaves"])
 app.include_router(inventory_router, prefix="/inventory", tags=["Inventory"])
 app.include_router(supplier_router, prefix="/suppliers", tags=["Suppliers"])
+app.include_router(purchase_router, prefix="", tags=["Purchase"])
 
 @app.on_event("startup")
 def startup_event():

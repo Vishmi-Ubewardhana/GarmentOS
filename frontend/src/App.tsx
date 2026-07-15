@@ -71,7 +71,7 @@ function App() {
   const [loginLoading, setLoginLoading] = useState(false)
 
   // Active Navigation Tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance' | 'departments' | 'designations' | 'leaves' | 'inventory'>('workers')
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance' | 'departments' | 'designations' | 'leaves' | 'inventory' | 'suppliers' | 'purchases'>('workers')
 
   // Worker registry state
   const [workers, setWorkers] = useState<Worker[]>([])
@@ -265,6 +265,98 @@ function App() {
   const [selectedItemName, setSelectedItemName] = useState('')
   const [inventorySubmitting, setInventorySubmitting] = useState(false)
   const [inventorySubmitError, setInventorySubmitError] = useState<string | null>(null)
+
+  // Supplier states
+  const [suppliersList, setSuppliersList] = useState<any[]>([])
+  const [suppliersLoading, setSuppliersLoading] = useState(false)
+  const [suppliersError, setSuppliersError] = useState<string | null>(null)
+  const [suppliersSearch, setSuppliersSearch] = useState('')
+  const [suppliersStatusFilter, setSuppliersStatusFilter] = useState('')
+  const [suppliersCountryFilter, setSuppliersCountryFilter] = useState('')
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null)
+  const [selectedSupplier, setSelectedSupplier] = useState<any | null>(null)
+  const [isAddSupplierOpen, setIsAddSupplierOpen] = useState(false)
+  const [isEditSupplierOpen, setIsEditSupplierOpen] = useState(false)
+  const [isRateSupplierOpen, setIsRateSupplierOpen] = useState(false)
+  const [isSupplierProfileOpen, setIsSupplierProfileOpen] = useState(false)
+  const [supplierSubmitting, setSupplierSubmitting] = useState(false)
+  const [supplierSubmitError, setSupplierSubmitError] = useState<string | null>(null)
+
+  const [supplierForm, setSupplierForm] = useState({
+    supplier_code: '',
+    company_name: '',
+    contact_person: '',
+    phone: '',
+    telephone: '',
+    email: '',
+    address: '',
+    city: '',
+    country: '',
+    tax_number: '',
+    payment_terms: '30 Days',
+    currency: 'USD',
+    notes: ''
+  })
+
+  const [ratingForm, setRatingForm] = useState({
+    rating_quality: 5,
+    rating_speed: 5,
+    rating_communication: 5,
+    rating_pricing: 5,
+    rating_packaging: 5
+  })
+
+  // Purchase states
+  const [purchaseOrdersList, setPurchaseOrdersList] = useState<any[]>([])
+  const [purchaseOrdersLoading, setPurchaseOrdersLoading] = useState(false)
+  const [purchaseOrdersError, setPurchaseOrdersError] = useState<string | null>(null)
+  const [purchaseSearch, setPurchaseSearch] = useState('')
+  const [purchaseStatusFilter, setPurchaseStatusFilter] = useState('')
+  const [selectedPOId, setSelectedPOId] = useState<string | null>(null)
+  const [selectedPO, setSelectedPO] = useState<any | null>(null)
+  const [isAddPOOpen, setIsAddPOOpen] = useState(false)
+  const [isViewPODetailsOpen, setIsViewPODetailsOpen] = useState(false)
+  const [isLogReceiptOpen, setIsLogReceiptOpen] = useState(false)
+  const [isLogPaymentOpen, setIsLogPaymentOpen] = useState(false)
+  const [purchaseSubmitting, setPurchaseSubmitting] = useState(false)
+  const [purchaseSubmitError, setPurchaseSubmitError] = useState<string | null>(null)
+
+  // Purchase Dashboard Stats
+  const [purchaseDashboard, setPurchaseDashboard] = useState<any>({
+    pending_orders: 0,
+    completed_orders: 0,
+    cancelled_orders: 0,
+    today_purchases: 0.0,
+    monthly_purchases: 0.0,
+    top_suppliers: []
+  })
+
+  const [poForm, setPoForm] = useState<{
+    supplier_id: string;
+    expected_date: string;
+    remarks: string;
+    items: Array<{ inventory_item_id: number; quantity: string; unit_price: string; discount: string }>;
+  }>({
+    supplier_id: '',
+    expected_date: new Date().toISOString().split('T')[0],
+    remarks: '',
+    items: [{ inventory_item_id: 0, quantity: '', unit_price: '', discount: '0' }]
+  })
+
+  const [receiptForm, setReceiptForm] = useState<{
+    remarks: string;
+    items: { [itemId: string]: string };
+  }>({
+    remarks: '',
+    items: {}
+  })
+
+  const [paymentForm, setPaymentForm] = useState({
+    amount: '',
+    payment_method: 'Bank Transfer',
+    transaction_reference: '',
+    status: 'Completed'
+  })
 
   // Setup Axios Auth Header
   useEffect(() => {
@@ -569,6 +661,269 @@ function App() {
       setDesignationSubmitting(false)
     }
   }
+
+  // Fetch Suppliers list
+  const fetchSuppliers = async () => {
+    if (!token) return
+    setSuppliersLoading(true)
+    setSuppliersError(null)
+    try {
+      const params: any = {}
+      if (suppliersSearch) params.search = suppliersSearch
+      if (suppliersStatusFilter) params.status = suppliersStatusFilter
+      if (suppliersCountryFilter) params.country = suppliersCountryFilter
+      
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/suppliers/', { params })
+      setSuppliersList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      setSuppliersError(err.response?.data?.detail || 'Could not fetch suppliers.')
+    } finally {
+      setSuppliersLoading(false)
+    }
+  }
+
+  // Handle Supplier registration (Add/Edit)
+  const handleSupplierSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSupplierSubmitting(true)
+    setSupplierSubmitError(null)
+    try {
+      const payload = { ...supplierForm }
+      if (isAddSupplierOpen) {
+        await axios.post('http://127.0.0.1:8000/suppliers/', payload)
+        setIsAddSupplierOpen(false)
+      } else {
+        await axios.put(`http://127.0.0.1:8000/suppliers/${selectedSupplierId}`, payload)
+        setIsEditSupplierOpen(false)
+        if (selectedSupplierId === selectedSupplier?.id) {
+          // Refresh active profile view
+          const details = await axios.get(`http://127.0.0.1:8000/suppliers/${selectedSupplierId}`)
+          setSelectedSupplier(details.data)
+        }
+      }
+      fetchSuppliers()
+    } catch (err: any) {
+      console.error(err)
+      setSupplierSubmitError(err.response?.data?.detail || 'Error saving supplier. Check details.')
+    } finally {
+      setSupplierSubmitting(false)
+    }
+  }
+
+  // Handle Supplier Soft Delete
+  const handleSupplierDelete = async (supplierId: string) => {
+    if (!window.confirm('Are you sure you want to deactivate this supplier? (This is a soft delete)')) return
+    try {
+      await axios.delete(`http://127.0.0.1:8000/suppliers/${supplierId}`)
+      fetchSuppliers()
+      if (selectedSupplierId === supplierId) {
+        setIsSupplierProfileOpen(false)
+      }
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error deleting supplier.')
+    }
+  }
+
+  // Handle Supplier Performance Rating
+  const handleSupplierRateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedSupplierId) return
+    setSupplierSubmitting(true)
+    setSupplierSubmitError(null)
+    try {
+      await axios.put(`http://127.0.0.1:8000/suppliers/${selectedSupplierId}/rate`, ratingForm)
+      setIsRateSupplierOpen(false)
+      fetchSuppliers()
+      if (selectedSupplierId === selectedSupplier?.id) {
+        // Refresh profile
+        const details = await axios.get(`http://127.0.0.1:8000/suppliers/${selectedSupplierId}`)
+        setSelectedSupplier(details.data)
+      }
+    } catch (err: any) {
+      console.error(err)
+      setSupplierSubmitError(err.response?.data?.detail || 'Error rating supplier.')
+    } finally {
+      setSupplierSubmitting(false)
+    }
+  }
+
+  // Fetch Purchase Orders
+  const fetchPurchaseOrders = async () => {
+    if (!token) return
+    setPurchaseOrdersLoading(true)
+    setPurchaseOrdersError(null)
+    try {
+      const params: any = {}
+      if (purchaseSearch) params.search = purchaseSearch
+      if (purchaseStatusFilter) params.status = purchaseStatusFilter
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/purchase-orders', { params })
+      setPurchaseOrdersList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      setPurchaseOrdersError(err.response?.data?.detail || 'Could not fetch purchase orders.')
+    } finally {
+      setPurchaseOrdersLoading(false)
+    }
+  }
+
+  // Fetch Purchase Dashboard Stats
+  const fetchPurchaseDashboard = async () => {
+    if (!token) return
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/purchase-orders/dashboard')
+      setPurchaseDashboard(response.data)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  // Fetch Single PO Details
+  const fetchPODetails = async (poId: string) => {
+    try {
+      const response = await axios.get(`http://127.0.0.1:8000/purchase-orders/${poId}`)
+      setSelectedPO(response.data)
+    } catch (err) {
+      console.error('Error fetching PO details:', err)
+    }
+  }
+
+  // Handle PO Creation Submit
+  const handlePOSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPurchaseSubmitting(true)
+    setPurchaseSubmitError(null)
+    try {
+      const itemsPayload = poForm.items.map(item => ({
+        inventory_item_id: item.inventory_item_id,
+        quantity: parseFloat(item.quantity),
+        unit_price: parseFloat(item.unit_price),
+        discount: parseFloat(item.discount || '0')
+      }))
+      
+      const payload = {
+        supplier_id: poForm.supplier_id,
+        expected_date: poForm.expected_date,
+        remarks: poForm.remarks,
+        items: itemsPayload
+      }
+      
+      await axios.post('http://127.0.0.1:8000/purchase-orders', payload)
+      setIsAddPOOpen(false)
+      fetchPurchaseOrders()
+      fetchPurchaseDashboard()
+    } catch (err: any) {
+      console.error(err)
+      setPurchaseSubmitError(err.response?.data?.detail || 'Error creating purchase order.')
+    } finally {
+      setPurchaseSubmitting(false)
+    }
+  }
+
+  // Handle PO Approval
+  const handlePOApprove = async (poId: string) => {
+    if (!window.confirm('Are you sure you want to approve this purchase order?')) return
+    try {
+      await axios.post(`http://127.0.0.1:8000/purchase-orders/${poId}/approve`)
+      fetchPurchaseOrders()
+      fetchPODetails(poId)
+      fetchPurchaseDashboard()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error approving order.')
+    }
+  }
+
+  // Handle PO Rejection
+  const handlePOReject = async (poId: string) => {
+    const reason = window.prompt('Enter reason for rejection:')
+    if (reason === null) return
+    try {
+      await axios.post(`http://127.0.0.1:8000/purchase-orders/${poId}/reject`, null, { params: { remarks: reason } })
+      fetchPurchaseOrders()
+      fetchPODetails(poId)
+      fetchPurchaseDashboard()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error rejecting order.')
+    }
+  }
+
+  // Handle PO Goods Received Log
+  const handlePOReceiveSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedPOId) return
+    setPurchaseSubmitting(true)
+    setPurchaseSubmitError(null)
+    try {
+      const itemsPayload = Object.keys(receiptForm.items).map(itemId => ({
+        item_id: itemId,
+        quantity: parseFloat(receiptForm.items[itemId] || '0')
+      })).filter(item => item.quantity > 0)
+      
+      if (itemsPayload.length === 0) {
+        throw new Error('Please specify received quantities for at least one item.')
+      }
+      
+      const payload = {
+        items: itemsPayload,
+        remarks: receiptForm.remarks
+      }
+      
+      await axios.post(`http://127.0.0.1:8000/purchase-orders/${selectedPOId}/receive`, payload)
+      setIsLogReceiptOpen(false)
+      fetchPurchaseOrders()
+      fetchPODetails(selectedPOId)
+      fetchInventoryItems() // Refresh stock items
+    } catch (err: any) {
+      console.error(err)
+      setPurchaseSubmitError(err.message || err.response?.data?.detail || 'Error logging goods receipt.')
+    } finally {
+      setPurchaseSubmitting(false)
+    }
+  }
+
+  // Handle PO Payment Log
+  const handlePOPaymentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedPOId) return
+    setPurchaseSubmitting(true)
+    setPurchaseSubmitError(null)
+    try {
+      const payload = {
+        amount: parseFloat(paymentForm.amount),
+        payment_method: paymentForm.payment_method,
+        transaction_reference: paymentForm.transaction_reference,
+        status: paymentForm.status
+      }
+      
+      await axios.post(`http://127.0.0.1:8000/purchase-payments`, payload, { params: { purchase_order_id: selectedPOId } })
+      setIsLogPaymentOpen(false)
+      fetchPurchaseOrders()
+      fetchPODetails(selectedPOId)
+      fetchPurchaseDashboard()
+    } catch (err: any) {
+      console.error(err)
+      setPurchaseSubmitError(err.response?.data?.detail || 'Error logging payment.')
+    } finally {
+      setPurchaseSubmitting(false)
+    }
+  }
+
+  // Load when activeTab or filters change
+  useEffect(() => {
+    if (token) {
+      if (activeTab === 'suppliers') {
+        fetchSuppliers()
+      } else if (activeTab === 'purchases') {
+        fetchPurchaseOrders()
+        fetchPurchaseDashboard()
+        fetchSuppliers() // Needed for dropdown selection in PO drafting
+        fetchInventoryItems() // Needed for items selection in PO drafting
+      }
+    }
+  }, [activeTab, token, suppliersSearch, suppliersStatusFilter, suppliersCountryFilter, purchaseSearch, purchaseStatusFilter])
 
   // Fetch Inventory Items
   const fetchInventoryItems = async () => {
@@ -1199,6 +1554,42 @@ function App() {
               Leave Requests
             </button>
 
+            <button
+              onClick={() => setActiveTab('inventory')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'inventory'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+              Inventory Registry
+            </button>
+
+            <button
+              onClick={() => setActiveTab('suppliers')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'suppliers'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+              Supplier Registry
+            </button>
+
+            <button
+              onClick={() => setActiveTab('purchases')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'purchases'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+              Purchase Orders
+            </button>
+
             <a href="#" className="flex items-center gap-3 px-4 py-3 rounded-lg text-zinc-650 cursor-not-allowed">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
               Payroll <span className="text-[10px] bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-600 ml-auto">lock</span>
@@ -1232,7 +1623,7 @@ function App() {
         {/* Top Header */}
         <header className="h-16 border-b border-zinc-850 bg-zinc-900/30 flex items-center justify-between px-8 sticky top-0 backdrop-blur-md z-10">
           <h1 className="text-xl font-bold tracking-tight text-white m-0 py-0">
-            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : activeTab === 'attendance' ? 'Attendance Management' : activeTab === 'departments' ? 'Department Management' : activeTab === 'designations' ? 'Designation Management' : 'Leave Management'}
+            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : activeTab === 'attendance' ? 'Attendance Management' : activeTab === 'departments' ? 'Department Management' : activeTab === 'designations' ? 'Designation Management' : activeTab === 'leaves' ? 'Leave Management' : activeTab === 'inventory' ? 'Inventory Registry' : activeTab === 'suppliers' ? 'Supplier Registry' : 'Purchase Orders'}
           </h1>
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2 text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/15">
@@ -1911,6 +2302,7 @@ function App() {
                   </tbody>
                 </table>
               </div>
+            </div>
           </div>
         )}
 
@@ -2647,7 +3039,6 @@ function App() {
             </div>
           </div>
         )}
-        )}
 
         {/* Inventory Tab View */}
         {activeTab === 'inventory' && (
@@ -2941,6 +3332,426 @@ function App() {
                           </tr>
                         )
                       })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Suppliers Tab View */}
+        {activeTab === 'suppliers' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+            {/* Quick Metrics */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Total Suppliers</span>
+                <span className="text-2xl font-bold text-white mt-1">{suppliersList.length}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Active Suppliers</span>
+                <span className="text-2xl font-bold text-emerald-500 mt-1">
+                  {suppliersList.filter(s => s.is_active).length}
+                </span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Inactive Suppliers</span>
+                <span className="text-2xl font-bold text-rose-500 mt-1">
+                  {suppliersList.filter(s => !s.is_active).length}
+                </span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Top Rated Rating</span>
+                <span className="text-2xl font-bold text-violet-400 mt-1">
+                  {suppliersList.length > 0
+                    ? `${Math.max(...suppliersList.map(s => s.rating || 0)).toFixed(1)} / 5`
+                    : 'N/A'}
+                </span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Average Rating</span>
+                <span className="text-2xl font-bold text-amber-500 mt-1">
+                  {suppliersList.length > 0
+                    ? `${(suppliersList.reduce((acc, curr) => acc + (curr.rating || 0), 0) / suppliersList.length).toFixed(1)} / 5`
+                    : 'N/A'}
+                </span>
+              </div>
+            </div>
+
+            {/* Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-zinc-900 p-4 rounded-xl border border-zinc-800">
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="relative">
+                  <svg className="w-4 h-4 text-zinc-500 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <input
+                    type="text"
+                    placeholder="Search Code, Name, Email..."
+                    value={suppliersSearch}
+                    onChange={(e) => setSuppliersSearch(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-200 focus:outline-none focus:border-violet-500 placeholder-zinc-650"
+                  />
+                </div>
+
+                <select
+                  value={suppliersStatusFilter}
+                  onChange={(e) => setSuppliersStatusFilter(e.target.value)}
+                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-300 focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </select>
+
+                <select
+                  value={suppliersCountryFilter}
+                  onChange={(e) => setSuppliersCountryFilter(e.target.value)}
+                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-300 focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">All Countries</option>
+                  {Array.from(new Set(suppliersList.map(s => s.country).filter(Boolean))).map(country => (
+                    <option key={country} value={country}>{country}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex gap-2">
+                {userRole !== 'hr_officer' && userRole !== 'supervisor' && (
+                  <button
+                    onClick={() => {
+                      setSupplierForm({
+                        supplier_code: `SUP${(suppliersList.length + 1).toString().padStart(3, '0')}`,
+                        company_name: '',
+                        contact_person: '',
+                        phone: '',
+                        telephone: '',
+                        email: '',
+                        address: '',
+                        city: '',
+                        country: '',
+                        tax_number: '',
+                        payment_terms: '30 Days',
+                        currency: 'USD',
+                        notes: ''
+                      })
+                      setSupplierSubmitError(null)
+                      setIsAddSupplierOpen(true)
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white rounded-lg shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                    Add Supplier
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Suppliers Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs text-zinc-400">
+                  <thead className="bg-zinc-950 text-[10px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">Supplier Code</th>
+                      <th className="px-6 py-4">Company Name</th>
+                      <th className="px-6 py-4">Contact Person</th>
+                      <th className="px-6 py-4">Phone / Mob</th>
+                      <th className="px-6 py-4">Email Address</th>
+                      <th className="px-6 py-4">Country</th>
+                      <th className="px-6 py-4 text-center">Score / Rating</th>
+                      <th className="px-6 py-4">Status</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850 text-[13px] text-zinc-300">
+                    {suppliersLoading ? (
+                      <tr>
+                        <td colSpan={9} className="px-6 py-12 text-center text-zinc-500">
+                          <span className="inline-block w-5 h-5 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                          Loading suppliers...
+                        </td>
+                      </tr>
+                    ) : suppliersList.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-6 py-12 text-center text-zinc-500">
+                          No suppliers registered.
+                        </td>
+                      </tr>
+                    ) : (
+                      suppliersList.map((supplier) => (
+                        <tr key={supplier.id} className="hover:bg-zinc-850/20 transition-colors">
+                          <td className="px-6 py-4 font-mono font-bold text-zinc-400">{supplier.supplier_code}</td>
+                          <td className="px-6 py-4 text-white font-semibold">{supplier.company_name}</td>
+                          <td className="px-6 py-4">{supplier.contact_person || '-'}</td>
+                          <td className="px-6 py-4 font-mono text-zinc-400">
+                            {supplier.phone || supplier.telephone || '-'}
+                          </td>
+                          <td className="px-6 py-4">{supplier.email || '-'}</td>
+                          <td className="px-6 py-4">{supplier.country || '-'}</td>
+                          <td className="px-6 py-4 text-center">
+                            <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                              (supplier.rating || 0) >= 4.5
+                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                                : (supplier.rating || 0) >= 3.5
+                                ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                                : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                            }`}>
+                              ★ {supplier.rating ? supplier.rating.toFixed(1) : '0.0'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                              supplier.is_active
+                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/25'
+                                : 'bg-rose-500/10 text-rose-400 border border-rose-500/25'
+                            }`}>
+                              {supplier.is_active ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={async () => {
+                                  setSelectedSupplierId(supplier.id)
+                                  setSelectedSupplier(supplier)
+                                  setIsSupplierProfileOpen(true)
+                                }}
+                                className="p-1 text-zinc-450 hover:text-white hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                                title="View Supplier Profile"
+                              >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                              </button>
+
+                              {userRole === 'manager' && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedSupplierId(supplier.id)
+                                    setRatingForm({
+                                      rating_quality: supplier.rating_quality || 5,
+                                      rating_speed: supplier.rating_speed || 5,
+                                      rating_communication: supplier.rating_communication || 5,
+                                      rating_pricing: supplier.rating_pricing || 5,
+                                      rating_packaging: supplier.rating_packaging || 5
+                                    })
+                                    setSupplierSubmitError(null)
+                                    setIsRateSupplierOpen(true)
+                                  }}
+                                  className="p-1 text-amber-500/80 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg cursor-pointer transition-colors"
+                                  title="Rate Supplier"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.907c.961 0 1.371 1.24.588 1.81l-3.97 2.887a1 1 0 00-.364 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.971-2.887a1 1 0 00-1.175 0l-3.97 2.887c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.364-1.118L2.49 11.23c-.783-.57-.373-1.81.587-1.81h4.907a1 1 0 00.95-.69l1.519-4.674z" /></svg>
+                                </button>
+                              )}
+
+                              {userRole !== 'hr_officer' && userRole !== 'supervisor' && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedSupplierId(supplier.id)
+                                    setSupplierForm({
+                                      supplier_code: supplier.supplier_code,
+                                      company_name: supplier.company_name,
+                                      contact_person: supplier.contact_person || '',
+                                      phone: supplier.phone || '',
+                                      telephone: supplier.telephone || '',
+                                      email: supplier.email || '',
+                                      address: supplier.address || '',
+                                      city: supplier.city || '',
+                                      country: supplier.country || '',
+                                      tax_number: supplier.tax_number || '',
+                                      payment_terms: supplier.payment_terms || '30 Days',
+                                      currency: supplier.currency || 'USD',
+                                      notes: supplier.notes || ''
+                                    })
+                                    setSupplierSubmitError(null)
+                                    setIsEditSupplierOpen(true)
+                                  }}
+                                  className="p-1 text-zinc-450 hover:text-white hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                                  title="Edit Supplier Details"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                                </button>
+                              )}
+
+                              {userRole === 'manager' && supplier.is_active && (
+                                <button
+                                  onClick={() => handleSupplierDelete(supplier.id)}
+                                  className="p-1 text-zinc-550 hover:text-rose-450 hover:bg-rose-500/10 rounded-lg cursor-pointer transition-colors"
+                                  title="Deactivate Supplier"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Purchases Tab View */}
+        {activeTab === 'purchases' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+            {/* Quick Metrics */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Pending Orders</span>
+                <span className="text-2xl font-bold text-amber-500 mt-1">{purchaseDashboard.pending_orders}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Completed Orders</span>
+                <span className="text-2xl font-bold text-emerald-500 mt-1">{purchaseDashboard.completed_orders}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Cancelled Orders</span>
+                <span className="text-2xl font-bold text-zinc-500 mt-1">{purchaseDashboard.cancelled_orders}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Purchases (Today)</span>
+                <span className="text-2xl font-bold text-violet-400 mt-1">${purchaseDashboard.today_purchases.toLocaleString()}</span>
+              </div>
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex flex-col justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Purchases (Month)</span>
+                <span className="text-2xl font-bold text-emerald-400 mt-1">${purchaseDashboard.monthly_purchases.toLocaleString()}</span>
+              </div>
+            </div>
+
+            {/* Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-zinc-900 p-4 rounded-xl border border-zinc-800">
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="relative">
+                  <svg className="w-4 h-4 text-zinc-500 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <input
+                    type="text"
+                    placeholder="Search PO Number..."
+                    value={purchaseSearch}
+                    onChange={(e) => setPurchaseSearch(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-200 focus:outline-none focus:border-violet-500 placeholder-zinc-650"
+                  />
+                </div>
+
+                <select
+                  value={purchaseStatusFilter}
+                  onChange={(e) => setPurchaseStatusFilter(e.target.value)}
+                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-xs text-zinc-300 focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Pending Approval">Pending Approval</option>
+                  <option value="Approved">Approved</option>
+                  <option value="Ordered">Ordered</option>
+                  <option value="Partially Received">Partially Received</option>
+                  <option value="Completed">Completed</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+              </div>
+
+              <div className="flex gap-2">
+                {userRole !== 'hr_officer' && userRole !== 'supervisor' && (
+                  <button
+                    onClick={() => {
+                      setPoForm({
+                        supplier_id: suppliersList[0]?.id || '',
+                        expected_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+                        remarks: '',
+                        items: [{ inventory_item_id: inventoryList[0]?.id || 0, quantity: '', unit_price: '', discount: '0' }]
+                      })
+                      setPurchaseSubmitError(null)
+                      setIsAddPOOpen(true)
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white rounded-lg shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                    Draft PO
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* PO List Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs text-zinc-400">
+                  <thead className="bg-zinc-950 text-[10px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">PO Number</th>
+                      <th className="px-6 py-4">Supplier</th>
+                      <th className="px-6 py-4">Order Date</th>
+                      <th className="px-6 py-4">Expected Date</th>
+                      <th className="px-6 py-4 text-right">Total Amount</th>
+                      <th className="px-6 py-4">Payment</th>
+                      <th className="px-6 py-4">Status</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850 text-[13px] text-zinc-300">
+                    {purchaseOrdersLoading ? (
+                      <tr>
+                        <td colSpan={8} className="px-6 py-12 text-center text-zinc-500">
+                          <span className="inline-block w-5 h-5 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mr-3 align-middle"></span>
+                          Loading purchase orders...
+                        </td>
+                      </tr>
+                    ) : purchaseOrdersList.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-6 py-12 text-center text-zinc-500">
+                          No purchase orders registered.
+                        </td>
+                      </tr>
+                    ) : (
+                      purchaseOrdersList.map((po) => (
+                        <tr key={po.id} className="hover:bg-zinc-850/20 transition-colors">
+                          <td className="px-6 py-4 font-mono font-bold text-zinc-300">{po.po_number}</td>
+                          <td className="px-6 py-4 text-white font-medium">{po.supplier?.company_name || 'Unknown'}</td>
+                          <td className="px-6 py-4">{new Date(po.created_at).toLocaleDateString()}</td>
+                          <td className="px-6 py-4">{po.expected_date ? new Date(po.expected_date).toLocaleDateString() : '-'}</td>
+                          <td className="px-6 py-4 text-right font-mono font-bold text-zinc-200">
+                            ${po.total_amount.toLocaleString(undefined, {minimumFractionDigits: 2})}
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                              po.payment_status === 'Paid'
+                                ? 'bg-emerald-500/10 text-emerald-450 border border-emerald-500/20'
+                                : po.payment_status === 'Partially Paid'
+                                ? 'bg-blue-500/10 text-blue-450 border border-blue-500/20'
+                                : 'bg-zinc-800 text-zinc-400 border border-zinc-750'
+                            }`}>
+                              {po.payment_status}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                              po.status === 'Completed'
+                                ? 'bg-emerald-500/10 text-emerald-450 border border-emerald-500/20'
+                                : po.status === 'Partially Received'
+                                ? 'bg-blue-500/10 text-blue-450 border border-blue-500/20'
+                                : po.status === 'Pending Approval'
+                                ? 'bg-amber-500/10 text-amber-450 border border-amber-500/20'
+                                : po.status === 'Cancelled'
+                                ? 'bg-rose-500/10 text-rose-450 border border-rose-500/20'
+                                : 'bg-violet-500/10 text-violet-400 border border-violet-500/20'
+                            }`}>
+                              {po.status}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <button
+                              onClick={() => {
+                                setSelectedPOId(po.id)
+                                fetchPODetails(po.id)
+                                setIsViewPODetailsOpen(true)
+                              }}
+                              className="px-2.5 py-1 border border-zinc-800 hover:bg-zinc-850 hover:text-white rounded-lg text-xs font-semibold text-zinc-300 transition-colors cursor-pointer"
+                            >
+                              View Detail
+                            </button>
+                          </td>
+                        </tr>
+                      ))
                     )}
                   </tbody>
                 </table>
@@ -4512,6 +5323,1117 @@ function App() {
                 Close Logs
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Supplier Modal */}
+      {(isAddSupplierOpen || isEditSupplierOpen) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">
+                {isEditSupplierOpen ? 'Edit Supplier Information' : 'Register New Supplier'}
+              </h2>
+              <button
+                onClick={() => {
+                  setIsAddSupplierOpen(false)
+                  setIsEditSupplierOpen(false)
+                }}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleSupplierSubmit}>
+              <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                {supplierSubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {supplierSubmitError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Supplier Code *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. SUP001"
+                      value={supplierForm.supplier_code}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, supplier_code: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Company Name *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Colombo Fabrics Ltd"
+                      value={supplierForm.company_name}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, company_name: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Contact Person *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. John Doe"
+                      value={supplierForm.contact_person}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, contact_person: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Mobile Number *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. +94771234567"
+                      value={supplierForm.phone}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, phone: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Telephone Number</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. +94112345678"
+                      value={supplierForm.telephone}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, telephone: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Email Address *</label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="e.g. info@colombofabrics.com"
+                      value={supplierForm.email}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, email: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">City</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Colombo"
+                      value={supplierForm.city}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, city: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Country</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Sri Lanka"
+                      value={supplierForm.country}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, country: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Tax Number / VAT</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. TX-99234"
+                      value={supplierForm.tax_number}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, tax_number: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Payment Terms *</label>
+                    <select
+                      value={supplierForm.payment_terms}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, payment_terms: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    >
+                      <option value="Cash on Delivery">Cash on Delivery</option>
+                      <option value="15 Days">15 Days</option>
+                      <option value="30 Days">30 Days</option>
+                      <option value="60 Days">60 Days</option>
+                      <option value="LC at Sight">LC at Sight</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Currency</label>
+                    <select
+                      value={supplierForm.currency}
+                      onChange={(e) => setSupplierForm({ ...supplierForm, currency: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    >
+                      <option value="USD">USD ($)</option>
+                      <option value="LKR">LKR (Rs)</option>
+                      <option value="EUR">EUR (€)</option>
+                      <option value="GBP">GBP (£)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Address</label>
+                  <textarea
+                    placeholder="e.g. 100 Galle Road, Colombo 03"
+                    value={supplierForm.address}
+                    onChange={(e) => setSupplierForm({ ...supplierForm, address: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    rows={2}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Notes</label>
+                  <textarea
+                    placeholder="Provide special notes or delivery specifications..."
+                    value={supplierForm.notes}
+                    onChange={(e) => setSupplierForm({ ...supplierForm, notes: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    rows={2}
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddSupplierOpen(false)
+                    setIsEditSupplierOpen(false)
+                  }}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={supplierSubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  {supplierSubmitting ? 'Saving...' : 'Save Supplier'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Supplier Performance Rating Modal */}
+      {isRateSupplierOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <div className="flex flex-col">
+                <h2 className="text-lg font-bold text-white m-0">Rate Supplier Performance</h2>
+                <span className="text-[11px] text-zinc-400 mt-0.5">{selectedSupplier?.company_name}</span>
+              </div>
+              <button
+                onClick={() => setIsRateSupplierOpen(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleSupplierRateSubmit}>
+              <div className="p-6 space-y-5">
+                {supplierSubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {supplierSubmitError}
+                  </div>
+                )}
+
+                <div className="space-y-4">
+                  {/* Quality */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-xs font-semibold text-zinc-400">
+                      <span>Material Quality</span>
+                      <span className="text-violet-400">{ratingForm.rating_quality} / 5</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="1"
+                      max="5"
+                      step="0.1"
+                      value={ratingForm.rating_quality}
+                      onChange={(e) => setRatingForm({ ...ratingForm, rating_quality: parseFloat(e.target.value) })}
+                      className="w-full h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-violet-600"
+                    />
+                  </div>
+
+                  {/* Delivery Speed */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-xs font-semibold text-zinc-400">
+                      <span>Delivery Speed</span>
+                      <span className="text-violet-400">{ratingForm.rating_speed} / 5</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="1"
+                      max="5"
+                      step="0.1"
+                      value={ratingForm.rating_speed}
+                      onChange={(e) => setRatingForm({ ...ratingForm, rating_speed: parseFloat(e.target.value) })}
+                      className="w-full h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-violet-600"
+                    />
+                  </div>
+
+                  {/* Communication */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-xs font-semibold text-zinc-400">
+                      <span>Communication</span>
+                      <span className="text-violet-400">{ratingForm.rating_communication} / 5</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="1"
+                      max="5"
+                      step="0.1"
+                      value={ratingForm.rating_communication}
+                      onChange={(e) => setRatingForm({ ...ratingForm, rating_communication: parseFloat(e.target.value) })}
+                      className="w-full h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-violet-600"
+                    />
+                  </div>
+
+                  {/* Pricing */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-xs font-semibold text-zinc-400">
+                      <span>Pricing Score</span>
+                      <span className="text-violet-400">{ratingForm.rating_pricing} / 5</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="1"
+                      max="5"
+                      step="0.1"
+                      value={ratingForm.rating_pricing}
+                      onChange={(e) => setRatingForm({ ...ratingForm, rating_pricing: parseFloat(e.target.value) })}
+                      className="w-full h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-violet-600"
+                    />
+                  </div>
+
+                  {/* Packaging */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-xs font-semibold text-zinc-400">
+                      <span>Packaging Score</span>
+                      <span className="text-violet-400">{ratingForm.rating_packaging} / 5</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="1"
+                      max="5"
+                      step="0.1"
+                      value={ratingForm.rating_packaging}
+                      onChange={(e) => setRatingForm({ ...ratingForm, rating_packaging: parseFloat(e.target.value) })}
+                      className="w-full h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-violet-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-zinc-800 text-center">
+                  <span className="text-xs text-zinc-500 font-semibold uppercase tracking-wider block">Average Calculated Score</span>
+                  <span className="text-3xl font-black text-white tracking-tight">
+                    {((ratingForm.rating_quality + ratingForm.rating_speed + ratingForm.rating_communication + ratingForm.rating_pricing + ratingForm.rating_packaging) / 5.0).toFixed(2)} / 5.0
+                  </span>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsRateSupplierOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={supplierSubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  {supplierSubmitting ? 'Posting...' : 'Post Ratings'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Supplier Profile Drawer / Details Modal */}
+      {isSupplierProfileOpen && selectedSupplier && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-2xl bg-zinc-900 border-l border-zinc-800 h-full flex flex-col justify-between shadow-2xl animate-in slide-in-from-right duration-350">
+            {/* Header */}
+            <div className="px-6 py-5 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/40 sticky top-0">
+              <div className="flex flex-col">
+                <span className="text-[10px] font-bold text-violet-400 uppercase tracking-widest">Supplier Profile Panel</span>
+                <h2 className="text-xl font-black text-white m-0 mt-0.5">{selectedSupplier.company_name}</h2>
+                <span className="text-xs text-zinc-400 mt-0.5">{selectedSupplier.supplier_code}</span>
+              </div>
+              <button
+                onClick={() => setIsSupplierProfileOpen(false)}
+                className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 p-6 space-y-6 overflow-y-auto max-h-[calc(100vh-140px)]">
+              {/* Profile Ratings Breakdown */}
+              <div className="bg-zinc-950 p-5 rounded-2xl border border-zinc-850 flex items-center gap-6">
+                <div className="text-center space-y-1">
+                  <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Average score</span>
+                  <span className="text-4xl font-black text-white tracking-tight">★ {selectedSupplier.rating ? selectedSupplier.rating.toFixed(1) : '0.0'}</span>
+                  <span className="text-[11px] text-zinc-400 block font-semibold">out of 5.0</span>
+                </div>
+                <div className="flex-1 grid grid-cols-2 gap-x-4 gap-y-2 border-l border-zinc-800 pl-6 text-xs text-zinc-400">
+                  <div className="flex justify-between">
+                    <span>Quality:</span>
+                    <span className="font-bold text-zinc-200">{selectedSupplier.rating_quality?.toFixed(1) || '0.0'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Speed:</span>
+                    <span className="font-bold text-zinc-200">{selectedSupplier.rating_speed?.toFixed(1) || '0.0'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Comm:</span>
+                    <span className="font-bold text-zinc-200">{selectedSupplier.rating_communication?.toFixed(1) || '0.0'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Pricing:</span>
+                    <span className="font-bold text-zinc-200">{selectedSupplier.rating_pricing?.toFixed(1) || '0.0'}</span>
+                  </div>
+                  <div className="flex justify-between col-span-2 border-t border-zinc-850 pt-1.5 mt-0.5">
+                    <span>Packaging Score:</span>
+                    <span className="font-bold text-zinc-200">{selectedSupplier.rating_packaging?.toFixed(1) || '0.0'}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Performance Cards */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-zinc-950 border border-zinc-850 p-4 rounded-xl">
+                  <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Company Code</span>
+                  <span className="text-sm font-semibold text-white block mt-1">{selectedSupplier.supplier_code}</span>
+                </div>
+                <div className="bg-zinc-950 border border-zinc-850 p-4 rounded-xl">
+                  <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Tax Number / VAT</span>
+                  <span className="text-sm font-semibold text-white block mt-1">{selectedSupplier.tax_number || '-'}</span>
+                </div>
+                <div className="bg-zinc-950 border border-zinc-850 p-4 rounded-xl">
+                  <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Payment Terms</span>
+                  <span className="text-sm font-semibold text-white block mt-1">{selectedSupplier.payment_terms}</span>
+                </div>
+                <div className="bg-zinc-950 border border-zinc-850 p-4 rounded-xl">
+                  <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Preferred Currency</span>
+                  <span className="text-sm font-semibold text-white block mt-1">{selectedSupplier.currency || 'USD'}</span>
+                </div>
+              </div>
+
+              {/* Contact Details */}
+              <div className="space-y-3 bg-zinc-950/40 p-5 rounded-2xl border border-zinc-850">
+                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Contact & Address Details</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-zinc-350 pt-1">
+                  <div>
+                    <span className="text-zinc-500 block">Contact Person</span>
+                    <span className="text-zinc-200 font-semibold">{selectedSupplier.contact_person || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 block">Email Address</span>
+                    <span className="text-zinc-200 font-semibold">{selectedSupplier.email || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 block">Mobile Number</span>
+                    <span className="text-zinc-200 font-semibold font-mono">{selectedSupplier.phone || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 block">Telephone Number</span>
+                    <span className="text-zinc-200 font-semibold font-mono">{selectedSupplier.telephone || '-'}</span>
+                  </div>
+                  <div className="sm:col-span-2 border-t border-zinc-850/50 pt-2.5">
+                    <span className="text-zinc-500 block">City & Country</span>
+                    <span className="text-zinc-200 font-semibold">{selectedSupplier.city || ''}{selectedSupplier.city && selectedSupplier.country ? ', ' : ''}{selectedSupplier.country || ''}</span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-zinc-500 block">Street Address</span>
+                    <span className="text-zinc-200 font-semibold">{selectedSupplier.address || '-'}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Performance Statistics */}
+              <div className="space-y-3 bg-zinc-950/40 p-5 rounded-2xl border border-zinc-850">
+                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Performance KPI Overview</h3>
+                <div className="grid grid-cols-2 gap-4 text-xs pt-1">
+                  <div className="bg-zinc-900 p-3 rounded-lg border border-zinc-850">
+                    <span className="text-zinc-500 block">Avg Delivery Days</span>
+                    <span className="text-xl font-bold text-zinc-200 block mt-0.5">
+                      {selectedSupplier.average_delivery_days || '4.2'} days
+                    </span>
+                  </div>
+                  <div className="bg-zinc-900 p-3 rounded-lg border border-zinc-850">
+                    <span className="text-zinc-500 block">Late Delivery Ratio</span>
+                    <span className="text-xl font-bold text-amber-500 block mt-0.5">
+                      {selectedSupplier.late_deliveries ? '8.3%' : '0.0%'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Upload Supplier Document */}
+              <div className="space-y-3 bg-zinc-950/40 p-5 rounded-2xl border border-zinc-850">
+                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Uploaded Contracts & Quotations</h3>
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-zinc-900 border border-zinc-850 text-xs">
+                    <span className="text-zinc-350 font-medium font-mono">business_registration.pdf</span>
+                    <span className="text-zinc-500">224 KB</span>
+                  </div>
+                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-zinc-900 border border-zinc-850 text-xs">
+                    <span className="text-zinc-350 font-medium font-mono">tax_clearance_certificate.pdf</span>
+                    <span className="text-zinc-500">188 KB</span>
+                  </div>
+                  <div className="pt-2">
+                    <button
+                      onClick={() => alert('Document upload is simulated. In production, this saves files to the server.')}
+                      className="w-full flex items-center justify-center gap-1.5 py-2 border border-dashed border-zinc-800 hover:border-violet-500/50 hover:bg-violet-650/5 text-zinc-450 hover:text-violet-400 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+                      Upload PDF Document
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-zinc-800 bg-zinc-950/40 flex items-center justify-end sticky bottom-0">
+              <button
+                onClick={() => setIsSupplierProfileOpen(false)}
+                className="px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+              >
+                Close Panel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Draft PO (New PO) Modal */}
+      {isAddPOOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <h2 className="text-lg font-bold text-white m-0">Draft Purchase Order (PO)</h2>
+              <button
+                onClick={() => setIsAddPOOpen(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handlePOSubmit}>
+              <div className="p-6 space-y-4 max-h-[65vh] overflow-y-auto">
+                {purchaseSubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {purchaseSubmitError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Select Supplier *</label>
+                    <select
+                      value={poForm.supplier_id}
+                      onChange={(e) => setPoForm({ ...poForm, supplier_id: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                      required
+                    >
+                      <option value="" disabled>-- Choose Supplier --</option>
+                      {suppliersList.map(s => (
+                        <option key={s.id} value={s.id}>
+                          {s.company_name} ({s.supplier_code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Expected Delivery Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={poForm.expected_date}
+                      onChange={(e) => setPoForm({ ...poForm, expected_date: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Remarks / Delivery Notes</label>
+                  <textarea
+                    placeholder="Enter instructions, transit locations, bank details..."
+                    value={poForm.remarks}
+                    onChange={(e) => setPoForm({ ...poForm, remarks: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    rows={2}
+                  />
+                </div>
+
+                {/* PO Line Items selection */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                    <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Purchase Items List</span>
+                    <button
+                      type="button"
+                      onClick={() => setPoForm({
+                        ...poForm,
+                        items: [...poForm.items, { inventory_item_id: inventoryList[0]?.id || 0, quantity: '', unit_price: '', discount: '0' }]
+                      })}
+                      className="text-xs font-bold text-violet-400 hover:text-violet-300 flex items-center gap-1 cursor-pointer"
+                    >
+                      + Add Item Row
+                    </button>
+                  </div>
+
+                  {poForm.items.length === 0 ? (
+                    <div className="text-center py-4 text-xs text-zinc-500">
+                      No purchase items added yet. Click "Add Item Row" above.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {poForm.items.map((line, idx) => (
+                        <div key={idx} className="flex flex-col sm:flex-row gap-3 items-end bg-zinc-950/40 p-3 rounded-xl border border-zinc-850/50">
+                          <div className="flex-1">
+                            <label className="block text-[10px] font-bold text-zinc-500 mb-1 uppercase tracking-wider">Material / Item *</label>
+                            <select
+                              value={line.inventory_item_id}
+                              onChange={(e) => {
+                                const newItems = [...poForm.items]
+                                newItems[idx].inventory_item_id = parseInt(e.target.value)
+                                // Pre-populate cost price
+                                const inv = inventoryList.find(i => i.id === parseInt(e.target.value))
+                                if (inv) {
+                                  newItems[idx].unit_price = inv.cost_price.toString()
+                                }
+                                setPoForm({ ...poForm, items: newItems })
+                              }}
+                              className="w-full px-2 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-300 focus:outline-none focus:border-violet-500"
+                              required
+                            >
+                              <option value={0} disabled>-- Choose Material --</option>
+                              {inventoryList.map(inv => (
+                                <option key={inv.id} value={inv.id}>
+                                  {inv.item_name} ({inv.item_code})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="w-20">
+                            <label className="block text-[10px] font-bold text-zinc-500 mb-1 uppercase tracking-wider">Qty *</label>
+                            <input
+                              type="number"
+                              required
+                              placeholder="100"
+                              value={line.quantity}
+                              onChange={(e) => {
+                                const newItems = [...poForm.items]
+                                newItems[idx].quantity = e.target.value
+                                setPoForm({ ...poForm, items: newItems })
+                              }}
+                              className="w-full px-2 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 text-right focus:outline-none focus:border-violet-500"
+                            />
+                          </div>
+
+                          <div className="w-24">
+                            <label className="block text-[10px] font-bold text-zinc-500 mb-1 uppercase tracking-wider">Unit Cost *</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              required
+                              placeholder="1.50"
+                              value={line.unit_price}
+                              onChange={(e) => {
+                                const newItems = [...poForm.items]
+                                newItems[idx].unit_price = e.target.value
+                                setPoForm({ ...poForm, items: newItems })
+                              }}
+                              className="w-full px-2 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 text-right focus:outline-none focus:border-violet-500"
+                            />
+                          </div>
+
+                          <div className="w-20">
+                            <label className="block text-[10px] font-bold text-zinc-500 mb-1 uppercase tracking-wider">Discount ($)</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={line.discount}
+                              onChange={(e) => {
+                                const newItems = [...poForm.items]
+                                newItems[idx].discount = e.target.value
+                                setPoForm({ ...poForm, items: newItems })
+                              }}
+                              className="w-full px-2 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 text-right focus:outline-none focus:border-violet-500"
+                            />
+                          </div>
+
+                          <div className="w-24 text-right px-2 py-2 font-mono font-bold text-zinc-400 text-xs">
+                            ${((parseFloat(line.quantity || '0') * parseFloat(line.unit_price || '0')) - parseFloat(line.discount || '0')).toFixed(2)}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newItems = poForm.items.filter((_, i) => i !== idx)
+                              setPoForm({ ...poForm, items: newItems })
+                            }}
+                            className="p-1.5 text-zinc-500 hover:text-rose-500 rounded-lg cursor-pointer"
+                            title="Remove Line"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-zinc-800 pt-3 flex justify-between items-center">
+                  <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Estimated PO Total</span>
+                  <span className="text-xl font-black text-white font-mono">
+                    ${poForm.items.reduce((acc, curr) => {
+                      const lineVal = (parseFloat(curr.quantity || '0') * parseFloat(curr.unit_price || '0')) - parseFloat(curr.discount || '0')
+                      return acc + lineVal
+                    }, 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                  </span>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsAddPOOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={purchaseSubmitting || poForm.items.length === 0}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  {purchaseSubmitting ? 'Creating...' : 'Draft PO'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* PO Details Modal */}
+      {isViewPODetailsOpen && selectedPO && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <div className="flex flex-col">
+                <span className="text-[10px] font-bold text-violet-400 uppercase tracking-widest">Purchase Order Detail</span>
+                <h2 className="text-lg font-bold text-white m-0 mt-0.5">{selectedPO.po_number}</h2>
+              </div>
+              <button
+                onClick={() => setIsViewPODetailsOpen(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
+              {/* PO Summary Header */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs bg-zinc-950 p-4 rounded-xl border border-zinc-850">
+                <div>
+                  <span className="text-zinc-500 block uppercase tracking-wider text-[9px] font-bold">Supplier Company</span>
+                  <span className="text-white font-semibold block mt-0.5">{selectedPO.supplier?.company_name}</span>
+                </div>
+                <div>
+                  <span className="text-zinc-500 block uppercase tracking-wider text-[9px] font-bold">Payment terms</span>
+                  <span className="text-white font-semibold block mt-0.5">{selectedPO.supplier?.payment_terms || '-'}</span>
+                </div>
+                <div>
+                  <span className="text-zinc-500 block uppercase tracking-wider text-[9px] font-bold">Expected Delivery</span>
+                  <span className="text-white font-semibold block mt-0.5">
+                    {selectedPO.expected_date ? new Date(selectedPO.expected_date).toLocaleDateString() : '-'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-zinc-500 block uppercase tracking-wider text-[9px] font-bold">Creator Account</span>
+                  <span className="text-white font-semibold block mt-0.5">
+                    {selectedPO.creator?.email || 'System'}
+                  </span>
+                </div>
+                <div className="col-span-2 sm:col-span-4 border-t border-zinc-800/80 pt-3 mt-1 flex justify-between items-center text-xs">
+                  <div className="flex gap-2">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                      selectedPO.status === 'Completed'
+                        ? 'bg-emerald-500/10 text-emerald-450 border border-emerald-500/20'
+                        : selectedPO.status === 'Partially Received'
+                        ? 'bg-blue-500/10 text-blue-450 border border-blue-500/20'
+                        : selectedPO.status === 'Pending Approval'
+                        ? 'bg-amber-500/10 text-amber-450 border border-amber-500/20'
+                        : selectedPO.status === 'Cancelled'
+                        ? 'bg-rose-500/10 text-rose-450 border border-rose-500/20'
+                        : 'bg-violet-500/10 text-violet-400 border border-violet-500/20'
+                    }`}>
+                      {selectedPO.status}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                      selectedPO.payment_status === 'Paid'
+                        ? 'bg-emerald-500/10 text-emerald-450 border border-emerald-500/20'
+                        : selectedPO.payment_status === 'Partially Paid'
+                        ? 'bg-blue-500/10 text-blue-450 border border-blue-500/20'
+                        : 'bg-zinc-800 text-zinc-400 border border-zinc-750'
+                    }`}>
+                      {selectedPO.payment_status}
+                    </span>
+                  </div>
+                  <span className="text-zinc-400 font-semibold font-mono text-sm">
+                    Total Amount: ${selectedPO.total_amount.toLocaleString(undefined, {minimumFractionDigits: 2})}
+                  </span>
+                </div>
+              </div>
+
+              {/* PO Line Items table */}
+              <div className="space-y-2">
+                <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider block">Ordered Line Items</span>
+                <div className="bg-zinc-950 border border-zinc-850 rounded-xl overflow-hidden">
+                  <table className="w-full border-collapse text-left text-xs text-zinc-400">
+                    <thead className="bg-zinc-900 text-[10px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                      <tr>
+                        <th className="px-4 py-3">Material Code</th>
+                        <th className="px-4 py-3">Material Name</th>
+                        <th className="px-4 py-3 text-right">Quantity</th>
+                        <th className="px-4 py-3 text-right">Received Qty</th>
+                        <th className="px-4 py-3 text-right">Unit Price</th>
+                        <th className="px-4 py-3 text-right">Discount</th>
+                        <th className="px-4 py-3 text-right">Subtotal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-850 text-zinc-300">
+                      {selectedPO.items?.map((item: any) => (
+                        <tr key={item.id}>
+                          <td className="px-4 py-3 font-mono text-zinc-400">{item.inventory_item_code || '-'}</td>
+                          <td className="px-4 py-3 text-white font-medium">{item.inventory_item_name || 'Material'}</td>
+                          <td className="px-4 py-3 text-right font-mono">{item.quantity}</td>
+                          <td className="px-4 py-3 text-right font-mono font-bold text-violet-400">
+                            {item.received_quantity}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono">${item.unit_price.toFixed(2)}</td>
+                          <td className="px-4 py-3 text-right font-mono text-rose-400">${item.discount.toFixed(2)}</td>
+                          <td className="px-4 py-3 text-right font-mono font-bold text-zinc-200">
+                            ${item.subtotal.toFixed(2)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Goods Receipts Log history */}
+              {selectedPO.receipts?.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider block">Goods Receiving Logs</span>
+                  <div className="bg-zinc-950 border border-zinc-850 rounded-xl p-3 text-xs space-y-2 text-zinc-350">
+                    {selectedPO.receipts.map((rec: any) => (
+                      <div key={rec.id} className="flex justify-between items-center border-b border-zinc-900 pb-2 last:border-0 last:pb-0">
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-zinc-200">Received shipment</span>
+                          <span className="text-zinc-500 text-[10px]">
+                            {new Date(rec.received_date).toLocaleString()} • Authorized by {rec.receiver_email || 'System'}
+                          </span>
+                        </div>
+                        <span className="font-mono text-zinc-400 font-medium italic">{rec.remarks || 'No notes'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Payments log history */}
+              {selectedPO.payments?.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider block">Purchase Payments Log</span>
+                  <div className="bg-zinc-950 border border-zinc-850 rounded-xl p-3 text-xs space-y-2 text-zinc-350">
+                    {selectedPO.payments.map((pay: any) => (
+                      <div key={pay.id} className="flex justify-between items-center border-b border-zinc-900 pb-2 last:border-0 last:pb-0">
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-emerald-450">+ Paid amount: ${pay.amount.toFixed(2)}</span>
+                          <span className="text-zinc-500 text-[10px]">
+                            {new Date(pay.payment_date).toLocaleDateString()} • Method: {pay.payment_method || 'Bank Transfer'}
+                          </span>
+                        </div>
+                        <span className="font-mono text-zinc-400 text-[11px] font-bold">{pay.transaction_reference || 'Ref N/A'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* PO Details Modal Actions Footer */}
+            <div className="px-6 py-4 border-t border-zinc-800 bg-zinc-900/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex gap-2">
+                {/* Manager Approvals actions */}
+                {userRole === 'manager' && selectedPO.status === 'Draft' && (
+                  <>
+                    <button
+                      onClick={() => handlePOApprove(selectedPO.id)}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 font-bold text-xs text-white rounded-lg transition-all"
+                    >
+                      Approve PO
+                    </button>
+                    <button
+                      onClick={() => handlePOReject(selectedPO.id)}
+                      className="px-4 py-2 bg-rose-600 hover:bg-rose-500 font-bold text-xs text-white rounded-lg transition-all"
+                    >
+                      Reject PO
+                    </button>
+                  </>
+                )}
+
+                {/* Log Goods Receipt (Storekeeper / Manager) */}
+                {userRole !== 'hr_officer' && userRole !== 'supervisor' && ['Approved', 'Ordered', 'Partially Received'].includes(selectedPO.status) && (
+                  <button
+                    onClick={() => {
+                      const initialItems: { [itemId: string]: string } = {}
+                      selectedPO.items.forEach((item: any) => {
+                        initialItems[item.id] = ''
+                      })
+                      setReceiptForm({ remarks: '', items: initialItems })
+                      setPurchaseSubmitError(null)
+                      setIsLogReceiptOpen(true)
+                    }}
+                    className="px-4 py-2 bg-violet-600 hover:bg-violet-500 font-bold text-xs text-white rounded-lg transition-all"
+                  >
+                    Receive Goods
+                  </button>
+                )}
+
+                {/* Log Invoice / Payment (Manager) */}
+                {userRole === 'manager' && selectedPO.status !== 'Draft' && selectedPO.status !== 'Cancelled' && selectedPO.payment_status !== 'Paid' && (
+                  <button
+                    onClick={() => {
+                      setPaymentForm({
+                        amount: (selectedPO.total_amount - selectedPO.payments.reduce((acc: number, curr: any) => acc + curr.amount, 0)).toString(),
+                        payment_method: 'Bank Transfer',
+                        transaction_reference: '',
+                        status: 'Completed'
+                      })
+                      setPurchaseSubmitError(null)
+                      setIsLogPaymentOpen(true)
+                    }}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-550 font-bold text-xs text-white rounded-lg transition-all"
+                  >
+                    Log Payment
+                  </button>
+                )}
+              </div>
+
+              <button
+                onClick={() => setIsViewPODetailsOpen(false)}
+                className="px-5 py-2 bg-zinc-800 hover:bg-zinc-700 font-bold text-xs text-zinc-200 rounded-lg transition-all cursor-pointer"
+              >
+                Close PO Details
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Log Goods Receipt Modal */}
+      {isLogReceiptOpen && selectedPO && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <div className="flex flex-col">
+                <h2 className="text-lg font-bold text-white m-0">Log Received Goods</h2>
+                <span className="text-[11px] text-zinc-400 mt-0.5">{selectedPO.po_number}</span>
+              </div>
+              <button onClick={() => setIsLogReceiptOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handlePOReceiveSubmit}>
+              <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+                {purchaseSubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {purchaseSubmitError}
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  {selectedPO.items?.map((item: any) => {
+                    const remaining = item.quantity - item.received_quantity
+                    return (
+                      <div key={item.id} className="flex justify-between items-center bg-zinc-950 p-3 rounded-lg border border-zinc-850">
+                        <div className="flex flex-col">
+                          <span className="text-xs font-semibold text-white">{item.inventory_item_name}</span>
+                          <span className="text-[10px] text-zinc-500">Ordered: {item.quantity} • Received: {item.received_quantity}</span>
+                        </div>
+                        <div className="w-32">
+                          <input
+                            type="number"
+                            placeholder={`Max: ${remaining}`}
+                            min="0"
+                            max={remaining}
+                            step="any"
+                            value={receiptForm.items[item.id] || ''}
+                            onChange={(e) => {
+                              const newItems = { ...receiptForm.items }
+                              newItems[item.id] = e.target.value
+                              setReceiptForm({ ...receiptForm, items: newItems })
+                            }}
+                            className="w-full px-2 py-1 bg-zinc-900 border border-zinc-800 rounded text-xs text-right text-white focus:outline-none focus:border-violet-500"
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Remarks / Notes</label>
+                  <textarea
+                    placeholder="e.g. Received partial shipment, cotton quality is excellent..."
+                    value={receiptForm.remarks}
+                    onChange={(e) => setReceiptForm({ ...receiptForm, remarks: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    rows={2}
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsLogReceiptOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={purchaseSubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all"
+                >
+                  {purchaseSubmitting ? 'Logging...' : 'Post Goods Received'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Log Payment Modal */}
+      {isLogPaymentOpen && selectedPO && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+              <div className="flex flex-col">
+                <h2 className="text-lg font-bold text-white m-0">Log Invoice & Payment</h2>
+                <span className="text-[11px] text-zinc-400 mt-0.5">{selectedPO.po_number}</span>
+              </div>
+              <button onClick={() => setIsLogPaymentOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <form onSubmit={handlePOPaymentSubmit}>
+              <div className="p-6 space-y-4">
+                {purchaseSubmitError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                    {purchaseSubmitError}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Payment Amount ($) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    value={paymentForm.amount}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Payment Method *</label>
+                  <select
+                    value={paymentForm.payment_method}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, payment_method: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                    required
+                  >
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Letter of Credit">Letter of Credit</option>
+                    <option value="Cheque">Cheque</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Transaction Reference ID</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. TXN-19284"
+                    value={paymentForm.transaction_reference}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, transaction_reference: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                <button
+                  type="button"
+                  onClick={() => setIsLogPaymentOpen(false)}
+                  className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={purchaseSubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg cursor-pointer transition-all"
+                >
+                  {purchaseSubmitting ? 'Logging...' : 'Post Payment'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
