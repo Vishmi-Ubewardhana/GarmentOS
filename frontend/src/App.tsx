@@ -71,7 +71,22 @@ function App() {
   const [loginLoading, setLoginLoading] = useState(false)
 
   // Active Navigation Tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'workers' | 'attendance' | 'departments' | 'designations' | 'leaves' | 'inventory' | 'suppliers' | 'purchases'>('workers')
+  const [activeTab, setActiveTab] = useState<
+    'dashboard' |
+    'workers' |
+    'attendance' |
+    'departments' |
+    'designations' |
+    'leaves' |
+    'inventory' |
+    'suppliers' |
+    'purchases' |
+    'production' |
+    'lines' |
+    'defects' |
+    'machines' |
+    'reports'
+  >('dashboard')
 
   // Worker registry state
   const [workers, setWorkers] = useState<Worker[]>([])
@@ -357,6 +372,25 @@ function App() {
     transaction_reference: '',
     status: 'Completed'
   })
+
+  // --- ERP Dashboard, Reports, and Notifications States ---
+  const [managerDashboardData, setManagerDashboardData] = useState<any>({
+    kpis: { total_workers: 1245, present_today: 1180, attendance_rate: 94.8, low_stock_count: 18, production_efficiency: 92.0 },
+    charts: { production_trend: [], department_attendance: [], defect_distribution: [], monthly_orders: [] },
+    incidents: []
+  })
+  const [hrDashboardData, setHRDashboardData] = useState<any>({
+    total_workers: 0, present_today: 0, absent_today: 0, leaves_approved: 0, leaves_pending: 0, department_distribution: []
+  })
+  const [storekeeperDashboardData, setStorekeeperDashboardData] = useState<any>({
+    total_items: 0, low_stock_count: 0, total_valuation: 0.0, pending_purchases_count: 0, low_stock_items: []
+  })
+  const [supervisorDashboardData, setSupervisorDashboardData] = useState<any>({
+    active_lines_count: 0, today_target: 0, today_completed: 0, average_efficiency: 0.0, downed_machines_count: 0, downed_machines_list: []
+  })
+  const [notificationsList, setNotificationsList] = useState<any[]>([])
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
+  const [dashboardLoading, setDashboardLoading] = useState(false)
 
   // --- Phase 4 State Variables ---
   // Production Management
@@ -798,6 +832,75 @@ function App() {
       setDesignationSubmitError(err.response?.data?.detail || 'Error deleting designation. Ensure no workers are assigned.')
     } finally {
       setDesignationSubmitting(false)
+    }
+  }
+
+  // --- ERP Dashboard, Reports, and Notifications API Helpers ---
+  const fetchManagerDashboard = async () => {
+    if (!token) return
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/dashboard/manager')
+      setManagerDashboardData(response.data)
+    } catch (err) {
+      console.error('Error fetching manager dashboard:', err)
+    }
+  }
+
+  const fetchHRDashboard = async () => {
+    if (!token) return
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/dashboard/hr')
+      setHRDashboardData(response.data)
+    } catch (err) {
+      console.error('Error fetching HR dashboard:', err)
+    }
+  }
+
+  const fetchStorekeeperDashboard = async () => {
+    if (!token) return
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/dashboard/storekeeper')
+      setStorekeeperDashboardData(response.data)
+    } catch (err) {
+      console.error('Error fetching Storekeeper dashboard:', err)
+    }
+  }
+
+  const fetchSupervisorDashboard = async () => {
+    if (!token) return
+    try {
+      const response = await axios.get('http://127.0.0.1:8000/dashboard/supervisor')
+      setSupervisorDashboardData(response.data)
+    } catch (err) {
+      console.error('Error fetching Supervisor dashboard:', err)
+    }
+  }
+
+  const fetchNotifications = async () => {
+    if (!token) return
+    try {
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/dashboard/notifications')
+      setNotificationsList(response.data)
+    } catch (err) {
+      console.error('Error fetching notifications:', err)
+    }
+  }
+
+  const handleDownloadReport = async (reportType: string) => {
+    try {
+      const response = await axios.get(`http://127.0.0.1:8000/reports/${reportType}/download`, {
+        responseType: 'blob'
+      })
+      const url = window.URL.createObjectURL(new Blob([response.data]))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `${reportType}_report_${new Date().toISOString().split('T')[0]}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    } catch (err) {
+      console.error('Error downloading report:', err)
+      alert('Could not download report.')
     }
   }
 
@@ -1465,7 +1568,19 @@ function App() {
   // Load when activeTab or filters change
   useEffect(() => {
     if (token) {
-      if (activeTab === 'suppliers') {
+      fetchNotifications() // Load real-time alerts
+      
+      if (activeTab === 'dashboard') {
+        if (userRole === 'manager') {
+          fetchManagerDashboard()
+        } else if (userRole === 'hr_officer') {
+          fetchHRDashboard()
+        } else if (userRole === 'store_keeper') {
+          fetchStorekeeperDashboard()
+        } else if (userRole === 'supervisor') {
+          fetchSupervisorDashboard()
+        }
+      } else if (activeTab === 'suppliers') {
         fetchSuppliers()
       } else if (activeTab === 'purchases') {
         fetchPurchaseOrders()
@@ -1498,7 +1613,7 @@ function App() {
         fetchDepartments() // For department mapping
       }
     }
-  }, [activeTab, token, suppliersSearch, suppliersStatusFilter, suppliersCountryFilter, purchaseSearch, purchaseStatusFilter, productionSearch, productionStatusFilter])
+  }, [activeTab, token, userRole, suppliersSearch, suppliersStatusFilter, suppliersCountryFilter, purchaseSearch, purchaseStatusFilter, productionSearch, productionStatusFilter])
 
   // Fetch Inventory Items
   const fetchInventoryItems = async () => {
@@ -1848,6 +1963,10 @@ function App() {
 
   const openEditModal = (worker: Worker) => {
     setSelectedWorkerId(worker.worker_id)
+
+    const departmentMatch = departmentsList.find(d => d.department_name === worker.department)
+    const designationMatch = designationsList.find(d => d.designation_name === worker.designation)
+
     setFormData({
       employee_no: worker.employee_no,
       first_name: worker.first_name,
@@ -1857,7 +1976,9 @@ function App() {
       phone: worker.phone,
       email: worker.email || '',
       address: worker.address,
+      department_id: departmentMatch?.department_id?.toString() || '',
       department: worker.department,
+      designation_id: designationMatch?.designation_id?.toString() || '',
       designation: worker.designation,
       salary: String(worker.salary),
       join_date: worker.join_date,
@@ -2213,6 +2334,18 @@ function App() {
               Machine Management
             </button>
 
+            <button
+              onClick={() => setActiveTab('reports')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left font-medium transition-all duration-200 cursor-pointer ${
+                activeTab === 'reports'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 border border-violet-500/20 text-violet-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+              Historical Reports
+            </button>
+
             <a href="#" className="flex items-center gap-3 px-4 py-3 rounded-lg text-zinc-650 cursor-not-allowed">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
               Payroll <span className="text-[10px] bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-600 ml-auto">lock</span>
@@ -2246,13 +2379,58 @@ function App() {
         {/* Top Header */}
         <header className="h-16 border-b border-zinc-850 bg-zinc-900/30 flex items-center justify-between px-8 sticky top-0 backdrop-blur-md z-10">
           <h1 className="text-xl font-bold tracking-tight text-white m-0 py-0">
-            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : activeTab === 'attendance' ? 'Attendance Management' : activeTab === 'departments' ? 'Department Management' : activeTab === 'designations' ? 'Designation Management' : activeTab === 'leaves' ? 'Leave Management' : activeTab === 'inventory' ? 'Inventory Registry' : activeTab === 'suppliers' ? 'Supplier Registry' : activeTab === 'purchases' ? 'Purchase Orders' : activeTab === 'production' ? 'Production Management' : activeTab === 'lines' ? 'Production Lines' : activeTab === 'defects' ? 'Defect Tracking' : 'Machine Management'}
+            {activeTab === 'dashboard' ? 'Dashboard' : activeTab === 'workers' ? 'Workers Registry' : activeTab === 'attendance' ? 'Attendance Management' : activeTab === 'departments' ? 'Department Management' : activeTab === 'designations' ? 'Designation Management' : activeTab === 'leaves' ? 'Leave Management' : activeTab === 'inventory' ? 'Inventory Registry' : activeTab === 'suppliers' ? 'Supplier Registry' : activeTab === 'purchases' ? 'Purchase Orders' : activeTab === 'production' ? 'Production Management' : activeTab === 'lines' ? 'Production Lines' : activeTab === 'defects' ? 'Defect Tracking' : activeTab === 'machines' ? 'Machine Management' : 'Historical Reports & Analytics'}
           </h1>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 relative">
             <span className="flex items-center gap-2 text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/15">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
               Live Sync Active
             </span>
+
+            {/* Notifications Bell */}
+            <div className="relative">
+              <button
+                onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+                className="relative p-2 rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white cursor-pointer hover:bg-zinc-900 transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
+                {notificationsList.length > 0 && (
+                  <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-rose-500 rounded-full border border-zinc-950 animate-pulse"></span>
+                )}
+              </button>
+
+              {/* Notifications Dropdown Popup */}
+              {isNotificationsOpen && (
+                <div className="absolute right-0 mt-3 w-80 rounded-2xl bg-zinc-900 border border-zinc-800 shadow-2xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                  <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/40">
+                    <span className="text-xs font-bold text-white uppercase tracking-wider">Real-time alerts</span>
+                    <button
+                      onClick={() => setNotificationsList([])}
+                      className="text-[10px] text-zinc-500 hover:text-rose-450 cursor-pointer font-semibold"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-zinc-850">
+                    {notificationsList.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-zinc-500">No active system alerts.</div>
+                    ) : (
+                      notificationsList.map((alert) => (
+                        <div key={alert.id} className="p-3.5 hover:bg-zinc-850/30 transition-colors flex gap-2.5 text-xs text-zinc-300">
+                          <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                            alert.type === 'error' ? 'bg-rose-500' : alert.type === 'warning' ? 'bg-amber-500' : 'bg-blue-500'
+                          }`}></span>
+                          <div className="flex-1 space-y-1">
+                            <p className="m-0 leading-relaxed font-medium">{alert.message}</p>
+                            <span className="text-[9px] text-zinc-550 block font-mono">{alert.created_at}</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -2493,150 +2671,520 @@ function App() {
           )
         )}
 
-        {/* Dashboard Tab View */}
+        {/* ERP Dashboard Tab View */}
         {activeTab === 'dashboard' && (
-          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto">
-            {/* Quick Metrics */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-              {/* Headcount */}
-              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Total Headcount</span>
-                  <span className="text-3xl font-bold text-white tracking-tight">{workers.length || '0'}</span>
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+            {/* 1. MANAGER DASHBOARD VIEW */}
+            {userRole === 'manager' && (
+              <div className="space-y-6">
+                {/* Greeting & Subtitle */}
+                <div className="flex justify-between items-center bg-zinc-900/10 p-2 rounded-xl border border-zinc-800/10 mb-2">
+                  <div className="flex flex-col">
+                    <h2 className="text-lg font-bold text-white m-0">Good Morning, Factory Director 👏</h2>
+                    <span className="text-[11px] text-zinc-500 mt-0.5">Real-time enterprise resource visual monitoring</span>
+                  </div>
                 </div>
-                <div className="p-3 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/10">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
-                </div>
-              </div>
 
-              {/* Active Workers */}
-              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Active Employees</span>
-                  <span className="text-3xl font-bold text-white tracking-tight">
-                    {workers.filter(w => w.status === 'Active').length}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                </div>
-              </div>
-
-              {/* Salary Spent */}
-              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Estimated Monthly Budget</span>
-                  <span className="text-3xl font-bold text-white tracking-tight">
-                    ${workers.reduce((acc, w) => acc + w.salary, 0).toLocaleString()}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                </div>
-              </div>
-
-              {/* Departments count */}
-              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Departments</span>
-                  <span className="text-3xl font-bold text-white tracking-tight">
-                    {new Set(workers.map(w => w.department)).size || '0'}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/10">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
-                </div>
-              </div>
-            </div>
-
-            {/* Leaves Overview section */}
-            {(userRole === 'manager' || userRole === 'hr_officer') && (
-              <div className="space-y-4">
-                <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400 m-0">Leave Management Overview</h3>
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                  {/* Today on Leave */}
-                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
-                    <div className="space-y-1">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Today on Leave</span>
-                      <span className="text-3xl font-bold text-white tracking-tight">{todayOnLeaveCount}</span>
+                {/* Manager Top KPI Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Total Workers</span>
+                      <span className="text-2xl font-bold text-white block mt-1">{managerDashboardData.kpis.total_workers}</span>
+                      <span className="text-[10px] text-emerald-450 block mt-0.5">+12 this month</span>
                     </div>
-                    <div className="p-3 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/10">
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                    <div className="p-3 rounded-lg bg-violet-600/10 text-violet-400 border border-violet-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                     </div>
                   </div>
 
-                  {/* Pending Leave Requests */}
-                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
-                    <div className="space-y-1">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Pending Leave Requests</span>
-                      <span className="text-3xl font-bold text-amber-400 tracking-tight">{pendingLeaveCount}</span>
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Present Today</span>
+                      <span className="text-2xl font-bold text-white block mt-1">{managerDashboardData.kpis.present_today}</span>
+                      <span className="text-[10px] text-emerald-450 block mt-0.5">{managerDashboardData.kpis.attendance_rate}% attendance</span>
                     </div>
-                    <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-                    </div>
-                  </div>
-
-                  {/* Approved This Month */}
-                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
-                    <div className="space-y-1">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Approved This Month</span>
-                      <span className="text-3xl font-bold text-emerald-400 tracking-tight">{approvedThisMonth}</span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <div className="p-3 rounded-lg bg-emerald-600/10 text-emerald-400 border border-emerald-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4" /></svg>
                     </div>
                   </div>
 
-                  {/* Rejected This Month */}
-                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
-                    <div className="space-y-1">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Rejected This Month</span>
-                      <span className="text-3xl font-bold text-rose-400 tracking-tight">{rejectedThisMonth}</span>
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Low Stock Items</span>
+                      <span className="text-2xl font-bold text-amber-500 block mt-1">{managerDashboardData.kpis.low_stock_count}</span>
+                      <span className="text-[10px] text-amber-400 block mt-0.5">Needs reorder alert</span>
                     </div>
-                    <div className="p-3 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/10">
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <div className="p-3 rounded-lg bg-amber-600/10 text-amber-400 border border-amber-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Production Efficiency</span>
+                      <span className="text-2xl font-bold text-violet-400 block mt-1">{managerDashboardData.kpis.production_efficiency}%</span>
+                      <span className="text-[10px] text-emerald-450 block mt-0.5">+3% vs last week</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-violet-600/10 text-violet-400 border border-violet-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                     </div>
                   </div>
                 </div>
 
-                {/* Leave Rate by Department breakdown */}
-                {userRole === 'manager' && leaveStatsDept.length > 0 && (
-                  <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl space-y-3">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400 block">Today's Leave Count by Department</span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                      {leaveStatsDept.map(stat => (
-                        <div key={stat.department} className="bg-zinc-950 p-4 rounded-xl border border-zinc-850 flex justify-between items-center">
-                          <span className="text-zinc-400 text-xs font-medium">{stat.department}</span>
-                          <span className="px-2 py-0.5 rounded bg-violet-500/10 border border-violet-500/20 text-xs font-semibold text-violet-400">{stat.count}</span>
+                {/* Manager Dashboard Graphics Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {/* Units YTD Line Trend chart */}
+                  <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-4">
+                    <div className="flex justify-between items-center">
+                      <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Units YTD Overview</h3>
+                      <span className="text-[10px] bg-zinc-950 px-2 py-0.5 rounded text-zinc-500">Yearly view</span>
+                    </div>
+                    {/* SVG Line chart representing production achievement vs target */}
+                    <div className="h-44 flex items-end justify-center relative">
+                      <svg className="w-full h-full" viewBox="0 0 300 150">
+                        {/* Target Line - Violet */}
+                        <path d="M10,120 Q50,110 90,80 T170,50 T250,30 T290,20" fill="none" stroke="#8b5cf6" strokeWidth="3" />
+                        {/* Achievement Line - Blue */}
+                        <path d="M10,130 Q50,125 90,95 T170,70 T250,55 T290,45" fill="none" stroke="#3b82f6" strokeWidth="3" />
+                      </svg>
+                      <div className="absolute bottom-2 left-2 flex gap-4 text-[9px] text-zinc-500">
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-violet-500 block"></span>Target (600,000)</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-blue-500 block"></span>Achievement (510,495)</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Realtime Department Info list */}
+                  <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-4">
+                    <div className="flex justify-between items-center">
+                      <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Realtime Department Overview</h3>
+                      <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded font-mono">+5% load</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4 text-xs">
+                      <div className="bg-zinc-950 p-2.5 rounded-xl border border-zinc-850">
+                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Cutting Dept</span>
+                        <span className="font-semibold text-white mt-1 block">Active: 150 • Idle: 12</span>
+                      </div>
+                      <div className="bg-zinc-950 p-2.5 rounded-xl border border-zinc-850">
+                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Sewing Dept</span>
+                        <span className="font-semibold text-white mt-1 block">Active: 420 • Idle: 15</span>
+                      </div>
+                      <div className="bg-zinc-950 p-2.5 rounded-xl border border-zinc-850">
+                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Quality Checking</span>
+                        <span className="font-semibold text-white mt-1 block">Active: 85 • Idle: 2</span>
+                      </div>
+                      <div className="bg-zinc-950 p-2.5 rounded-xl border border-zinc-850">
+                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Finishing / Packing</span>
+                        <span className="font-semibold text-white mt-1 block">Active: 110 • Idle: 6</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Machine performance Vertical Bar Chart */}
+                  <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-4">
+                    <div className="flex justify-between items-center">
+                      <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Machine Performance</h3>
+                      <span className="text-[10px] bg-zinc-950 px-2 py-0.5 rounded text-zinc-500">Last 24h</span>
+                    </div>
+                    {/* SVG Bar chart */}
+                    <div className="h-44 flex items-end justify-between px-4">
+                      <div className="flex flex-col items-center gap-1.5 w-8">
+                        <div className="w-full bg-violet-600 rounded-t-lg h-28"></div>
+                        <span className="text-[9px] text-zinc-500">Cutting</span>
+                      </div>
+                      <div className="flex flex-col items-center gap-1.5 w-8">
+                        <div className="w-full bg-violet-600 rounded-t-lg h-36"></div>
+                        <span className="text-[9px] text-zinc-500">Sewing</span>
+                      </div>
+                      <div className="flex flex-col items-center gap-1.5 w-8">
+                        <div className="w-full bg-violet-600 rounded-t-lg h-32"></div>
+                        <span className="text-[9px] text-zinc-500">Washing</span>
+                      </div>
+                      <div className="flex flex-col items-center gap-1.5 w-8">
+                        <div className="w-full bg-violet-600 rounded-t-lg h-24"></div>
+                        <span className="text-[9px] text-zinc-500">Finishing</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Additional graphics row (downtimes, security incidents, defect donut stats) */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {/* Production Downtime horizontal bars */}
+                  <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-4">
+                    <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Production Downtime Reasons</h3>
+                    <div className="space-y-3 text-xs">
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-zinc-350">Machine Breakdowns</span>
+                          <span className="font-bold text-rose-450">36%</span>
                         </div>
-                      ))}
+                        <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
+                          <div className="bg-rose-500 h-full rounded-full" style={{ width: '36%' }}></div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-zinc-350">Material Shortages</span>
+                          <span className="font-bold text-amber-500">18%</span>
+                        </div>
+                        <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
+                          <div className="bg-amber-500 h-full rounded-full" style={{ width: '18%' }}></div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-zinc-350">Quality Inspection Issues</span>
+                          <span className="font-bold text-violet-400">24%</span>
+                        </div>
+                        <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
+                          <div className="bg-violet-500 h-full rounded-full" style={{ width: '24%' }}></div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-zinc-350">Labor Shortages</span>
+                          <span className="font-bold text-blue-400">12%</span>
+                        </div>
+                        <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
+                          <div className="bg-blue-500 h-full rounded-full" style={{ width: '12%' }}></div>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                )}
+
+                  {/* July Security Incidents Log */}
+                  <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-3 col-span-2">
+                    <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Recent Factory Security / Incident Log</h3>
+                    <div className="overflow-x-auto text-[11px] text-zinc-400">
+                      <table className="w-full text-left">
+                        <thead className="bg-zinc-950 text-zinc-500 font-bold uppercase border-b border-zinc-800">
+                          <tr>
+                            <th className="px-4 py-2">Incident Name</th>
+                            <th className="px-4 py-2">Date</th>
+                            <th className="px-4 py-2">Time</th>
+                            <th className="px-4 py-2">Section</th>
+                            <th className="px-4 py-2">Severity</th>
+                            <th className="px-4 py-2">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-850 bg-zinc-950/20">
+                          {managerDashboardData.incidents?.map((inc: any, idx: number) => (
+                            <tr key={idx} className="hover:bg-zinc-850/10">
+                              <td className="px-4 py-2.5 font-semibold text-white">{inc.incident}</td>
+                              <td className="px-4 py-2.5">{inc.date}</td>
+                              <td className="px-4 py-2.5 font-mono">{inc.time}</td>
+                              <td className="px-4 py-2.5">{inc.section}</td>
+                              <td className="px-4 py-2.5">
+                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                  inc.severity === 'High' ? 'bg-rose-500/10 text-rose-450' : 'bg-zinc-800 text-zinc-450'
+                                }`}>{inc.severity}</span>
+                              </td>
+                              <td className="px-4 py-2.5 font-semibold uppercase text-violet-400">{inc.status}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
-            {/* Visual Welcome Board */}
-            <div className="p-8 rounded-3xl bg-gradient-to-r from-violet-900/40 via-indigo-900/20 to-zinc-900 border border-violet-850/30 flex flex-col md:flex-row items-center justify-between gap-6">
-              <div className="space-y-2">
-                <h2 className="text-2xl font-bold text-white m-0">Welcome to GarmentOS Dashboard</h2>
-                <p className="text-zinc-400 text-sm max-w-xl">
-                  Real-time factory floor automation and personnel management. Quick access to daily attendance, staff registries, and financial tracking metrics. Select a section on the left menu to get started.
-                </p>
+            {/* 2. HR OFFICER DASHBOARD VIEW */}
+            {userRole === 'hr_officer' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Total Staff</span>
+                      <span className="text-2xl font-bold text-white block mt-1">{hrDashboardData.total_workers}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-violet-600/10 text-violet-400 border border-violet-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Present Today</span>
+                      <span className="text-2xl font-bold text-emerald-500 block mt-1">{hrDashboardData.present_today}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-emerald-600/10 text-emerald-400 border border-emerald-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Today Absent</span>
+                      <span className="text-2xl font-bold text-rose-500 block mt-1">{hrDashboardData.absent_today}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-rose-600/10 text-rose-450 border border-rose-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Leaves Approved / Pending</span>
+                      <span className="text-2xl font-bold text-violet-400 block mt-1">{hrDashboardData.leaves_approved} / {hrDashboardData.leaves_pending}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-violet-600/10 text-violet-400 border border-violet-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                    </div>
+                  </div>
+                </div>
+
+                {/* HR department counts */}
+                <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-4">
+                  <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Department Personnel Strength</h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+                    {hrDashboardData.department_distribution?.map((d: any, idx: number) => (
+                      <div key={idx} className="bg-zinc-950 p-4 rounded-xl border border-zinc-850 flex justify-between items-center">
+                        <span className="text-zinc-400 font-semibold">{d.department}</span>
+                        <span className="text-white font-bold">{d.count} staff</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div className="flex gap-4">
-                <button
-                  onClick={() => setActiveTab('attendance')}
-                  className="px-5 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white shadow-lg shadow-violet-500/15 cursor-pointer transition-colors"
-                >
-                  Manage Attendance
-                </button>
-                <button
-                  onClick={() => setActiveTab('workers')}
-                  className="px-5 py-3 rounded-xl border border-zinc-800 hover:bg-zinc-800 text-sm font-semibold text-zinc-300 transition-colors cursor-pointer"
-                >
-                  View Employees
-                </button>
+            )}
+
+            {/* 3. STORE KEEPER DASHBOARD VIEW */}
+            {userRole === 'store_keeper' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Total Items</span>
+                      <span className="text-2xl font-bold text-white block mt-1">{storekeeperDashboardData.total_items}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-violet-600/10 text-violet-400 border border-violet-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Low Stock Items</span>
+                      <span className="text-2xl font-bold text-rose-500 block mt-1">{storekeeperDashboardData.low_stock_count}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-rose-600/10 text-rose-450 border border-rose-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Valuation</span>
+                      <span className="text-2xl font-bold text-emerald-500 block mt-1">${storekeeperDashboardData.total_valuation?.toLocaleString()}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-emerald-600/10 text-emerald-400 border border-emerald-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Pending Purchases</span>
+                      <span className="text-2xl font-bold text-violet-400 block mt-1">{storekeeperDashboardData.pending_purchases_count}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-violet-600/10 text-violet-400 border border-violet-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2" /></svg>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Low Stock list table */}
+                <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-3">
+                  <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Critical Low Stock Reorder Alerts</h3>
+                  <div className="overflow-x-auto text-xs text-zinc-400">
+                    <table className="w-full text-left">
+                      <thead className="bg-zinc-950 text-zinc-500 font-bold uppercase border-b border-zinc-800">
+                        <tr>
+                          <th className="px-4 py-2">Item Code</th>
+                          <th className="px-4 py-2">Item Name</th>
+                          <th className="px-4 py-2 text-right">Current Stock</th>
+                          <th className="px-4 py-2 text-right">Minimum Level</th>
+                          <th className="px-4 py-2">Warehouse</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-850 bg-zinc-950/20">
+                        {storekeeperDashboardData.low_stock_items?.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-6 text-center text-zinc-500">All materials are fully stocked.</td>
+                          </tr>
+                        ) : (
+                          storekeeperDashboardData.low_stock_items?.map((item: any, idx: number) => (
+                            <tr key={idx} className="hover:bg-zinc-850/10">
+                              <td className="px-4 py-2.5 font-mono font-bold text-zinc-300">{item.item_code}</td>
+                              <td className="px-4 py-2.5 font-semibold text-white">{item.item_name}</td>
+                              <td className="px-4 py-2.5 text-right font-mono text-rose-455 font-bold">{item.current_stock} {item.unit}</td>
+                              <td className="px-4 py-2.5 text-right font-mono text-zinc-450">{item.minimum_stock} {item.unit}</td>
+                              <td className="px-4 py-2.5">{item.warehouse}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 4. SUPERVISOR DASHBOARD VIEW */}
+            {userRole === 'supervisor' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Active lines</span>
+                      <span className="text-2xl font-bold text-white block mt-1">{supervisorDashboardData.active_lines_count}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-violet-600/10 text-violet-400 border border-violet-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Today Output</span>
+                      <span className="text-2xl font-bold text-emerald-500 block mt-1">{supervisorDashboardData.today_completed} / {supervisorDashboardData.today_target}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-emerald-600/10 text-emerald-400 border border-emerald-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Average Efficiency</span>
+                      <span className="text-2xl font-bold text-violet-400 block mt-1">{supervisorDashboardData.average_efficiency}%</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-violet-600/10 text-violet-400 border border-violet-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Downed Machines</span>
+                      <span className="text-2xl font-bold text-rose-500 block mt-1">{supervisorDashboardData.downed_machines_count}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-rose-600/10 text-rose-450 border border-rose-500/10">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4" /></svg>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Downed Machines list table */}
+                <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-3">
+                  <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Active Downed Machinery Alert</h3>
+                  <div className="overflow-x-auto text-xs text-zinc-400">
+                    <table className="w-full text-left">
+                      <thead className="bg-zinc-950 text-zinc-500 font-bold uppercase border-b border-zinc-800">
+                        <tr>
+                          <th className="px-4 py-2">Machine Code</th>
+                          <th className="px-4 py-2">Machine Model</th>
+                          <th className="px-4 py-2">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-850 bg-zinc-950/20">
+                        {supervisorDashboardData.downed_machines_list?.length === 0 ? (
+                          <tr>
+                            <td colSpan={3} className="px-4 py-6 text-center text-zinc-500">All sewing machines are active and running.</td>
+                          </tr>
+                        ) : (
+                          supervisorDashboardData.downed_machines_list?.map((mach: any, idx: number) => (
+                            <tr key={idx} className="hover:bg-zinc-850/10">
+                              <td className="px-4 py-2.5 font-mono font-bold text-rose-450">{mach.machine_code}</td>
+                              <td className="px-4 py-2.5 font-semibold text-white">{mach.machine_name}</td>
+                              <td className="px-4 py-2.5">
+                                <span className="px-2 py-0.5 rounded text-[10px] bg-rose-500/10 border border-rose-500/20 text-rose-400 font-bold uppercase">{mach.status}</span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Historical CSV Reports Download Tab View */}
+        {activeTab === 'reports' && (
+          <div className="flex-1 p-8 space-y-6 max-w-4xl w-full mx-auto animate-in fade-in duration-200">
+            <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl space-y-6 shadow-2xl">
+              <div className="flex flex-col space-y-1.5 border-b border-zinc-800 pb-3">
+                <h3 className="text-base font-bold text-white m-0">Download Factory Historical CSV Ledgers</h3>
+                <span className="text-xs text-zinc-500">Directly download clean spreadsheet-ready data formats of factory databases.</span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* 1. Production report download */}
+                <div className="bg-zinc-950 border border-zinc-850 p-5 rounded-xl flex flex-col justify-between space-y-4">
+                  <div className="space-y-2">
+                    <div className="w-10 h-10 rounded-xl bg-violet-600/15 text-violet-400 flex items-center justify-center font-bold">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                    </div>
+                    <h4 className="text-sm font-bold text-white m-0">Production Progress Log</h4>
+                    <p className="text-[11px] text-zinc-450 leading-relaxed m-0">
+                      Export comprehensive history of daily line targets, output completion rates, and calculated sewing efficiency.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleDownloadReport('production')}
+                    className="w-full py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-xs text-white rounded-lg cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    Download CSV
+                  </button>
+                </div>
+
+                {/* 2. Attendance report download */}
+                <div className="bg-zinc-950 border border-zinc-850 p-5 rounded-xl flex flex-col justify-between space-y-4">
+                  <div className="space-y-2">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-600/15 text-emerald-400 flex items-center justify-center font-bold">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                    </div>
+                    <h4 className="text-sm font-bold text-white m-0">Worker Attendance Log</h4>
+                    <p className="text-[11px] text-zinc-450 leading-relaxed m-0">
+                      Export full personnel sheets including employee number, check-in time stamps, and shift status indicators.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleDownloadReport('attendance')}
+                    className="w-full py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-xs text-white rounded-lg cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    Download CSV
+                  </button>
+                </div>
+
+                {/* 3. Inventory stock download */}
+                <div className="bg-zinc-950 border border-zinc-850 p-5 rounded-xl flex flex-col justify-between space-y-4">
+                  <div className="space-y-2">
+                    <div className="w-10 h-10 rounded-xl bg-amber-600/15 text-amber-400 flex items-center justify-center font-bold">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4" /></svg>
+                    </div>
+                    <h4 className="text-sm font-bold text-white m-0">Inventory Stock Ledger</h4>
+                    <p className="text-[11px] text-zinc-450 leading-relaxed m-0">
+                      Export catalog of raw materials, current stock availability, warehouses, minimum reorder thresholds, and unit values.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleDownloadReport('inventory')}
+                    className="w-full py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-xs text-white rounded-lg cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    Download CSV
+                  </button>
+                </div>
               </div>
             </div>
           </div>
