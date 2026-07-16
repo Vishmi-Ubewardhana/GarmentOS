@@ -1894,18 +1894,25 @@ function App() {
         email: loginEmail,
         password: loginPassword
       })
-      
+
       const { access_token, role, email } = response.data
       localStorage.setItem('token', access_token)
       localStorage.setItem('role', role)
       localStorage.setItem('email', email)
-      
+
       setToken(access_token)
       setUserRole(role)
       setUserEmail(email)
     } catch (err: any) {
       console.error(err)
-      setLoginError(err.response?.data?.detail || 'Invalid email or password.')
+
+      if (err.code === 'ERR_NETWORK') {
+        setLoginError('Unable to reach the backend server. Start the API on http://127.0.0.1:8000 and try again.')
+      } else if (err.response?.data?.detail) {
+        setLoginError(err.response.data.detail)
+      } else {
+        setLoginError(err.message || 'Invalid email or password.')
+      }
     } finally {
       setLoginLoading(false)
     }
@@ -1920,7 +1927,7 @@ function App() {
         email,
         password: 'Admin@123'
       })
-      
+
       const { access_token, role, email: resEmail } = response.data
       localStorage.setItem('token', access_token)
       localStorage.setItem('role', role)
@@ -1931,7 +1938,14 @@ function App() {
       setUserEmail(resEmail)
     } catch (err: any) {
       console.error(err)
-      setLoginError('Failed to perform demo login.')
+
+      if (err.code === 'ERR_NETWORK') {
+        setLoginError('Unable to reach the backend server. Start the API on http://127.0.0.1:8000 and try again.')
+      } else if (err.response?.data?.detail) {
+        setLoginError(err.response.data.detail)
+      } else {
+        setLoginError('Failed to perform demo login.')
+      }
     } finally {
       setLoginLoading(false)
     }
