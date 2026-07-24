@@ -57,3 +57,62 @@ body {
   background-color: var(--bg);
   color: var(--text);
 }
+
+/* Custom UI Overhaul Keyframe Animations */
+@keyframes runningPulse {
+  0%, 100% {
+    box-shadow: 0 0 4px rgba(16, 185, 129, 0.4);
+    opacity: 0.9;
+  }
+  50% {
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.85);
+    opacity: 1;
+  }
+}
+
+@keyframes stoppedPulse {
+  0%, 100% {
+    box-shadow: 0 0 4px rgba(239, 68, 68, 0.4);
+    opacity: 0.9;
+  }
+  50% {
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.85);
+    opacity: 1;
+  }
+}
+
+@keyframes progressFill {
+  from { width: 0%; }
+}
+
+@keyframes sloganFade {
+  0%, 100% { opacity: 0; transform: translateY(4px); }
+  10%, 90% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes typingDots {
+  0% { opacity: .2; }
+  20% { opacity: 1; }
+  100% { opacity: .2; }
+}
+
+.animate-pulse-green {
+  animation: runningPulse 2s infinite ease-in-out;
+}
+
+.animate-pulse-red {
+  animation: stoppedPulse 2.2s infinite ease-in-out;
+}
+
+.animate-progress-fill {
+  animation: progressFill 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-slogan-fade {
+  animation: sloganFade 5s infinite ease-in-out;
+}
+
+.animate-typing-dot {
+  animation: typingDots 1.4s infinite both;
+}
+
