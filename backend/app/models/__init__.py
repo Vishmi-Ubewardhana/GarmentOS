@@ -25,6 +25,7 @@ from .line_machine import LineMachine
 from .defect import Defect
 from .machine_maintenance import MachineMaintenance
 from .machine_breakdown import MachineBreakdown
+from .prediction import PredictionHistory
 
 __all__ = [
     "Supplier",

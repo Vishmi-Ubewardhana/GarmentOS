@@ -19,6 +19,8 @@ from app.routers.dashboard import router as dashboard_router
 from app.routers.reports import router as reports_router
 from app.routers.ml import router as ml_router
 from app.crud.user import seed_demo_users
+from app.routers.prediction import router as prediction_router
+from app.database import engine, Base
 
 # Automatically create database tables (if they don't exist)
 Base.metadata.create_all(bind=engine)
@@ -77,3 +79,9 @@ def home():
         "message": "GarmentOS Backend Running!",
         "docs": "/docs"
     }
+
+app.include_router(
+    prediction_router,
+    prefix="/predictions",
+    tags=["Predictions"]
+)
