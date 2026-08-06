@@ -10,7 +10,7 @@ from app.routers.designation import router as designation_router
 from app.routers.leave import router as leave_router
 from app.routers.inventory import router as inventory_router
 from app.routers.supplier import router as supplier_router
-from app.routfers.purchase import router as purchase_router
+from app.routers.purchase import router as purchase_router
 from app.routers.production import router as production_router
 from app.routers.production_line import router as production_line_router
 from app.routers.defect import router as defect_router
