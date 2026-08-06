@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
+import { ProductivityPrediction } from './pages/ProductivityPrediction'
 
 const API_BASE_URL = 'http://127.0.0.1:8000/workers'
 const AUTH_URL = 'http://127.0.0.1:8000/auth/login'
@@ -384,7 +385,13 @@ function App() {
   const [hrOpen, setHrOpen] = useState(true)
   const [prodOpen, setProdOpen] = useState(true)
   const [invOpen, setInvOpen] = useState(true)
+  const [mlOpen, setMlOpen] = useState(false)
+  const [detailsPrediction, setDetailsPrediction] = useState<any | null>(null)
+  const [detailsPredicting, setDetailsPredicting] = useState(false)
+  const [detailsSaved, setDetailsSaved] = useState(false)
+  const [detailsSaving, setDetailsSaving] = useState(false)
   const [globalSearchQuery, setGlobalSearchQuery] = useState('')
+
   const [isProfileOpen, setIsProfileOpen] = useState(false)
   const [isAIChatOpen, setIsAIChatOpen] = useState(false)
   const [aiInput, setAiInput] = useState('')
@@ -2559,6 +2566,64 @@ function App() {
                 <span>Historical Reports</span>
               </button>
             </div>
+ 
+            {/* 6. ML Predictions */}
+            <div className="space-y-1">
+              <button
+                onClick={() => setMlOpen(!mlOpen)}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-550 hover:text-zinc-350 cursor-pointer"
+              >
+                <span>🧠 ML Predictions</span>
+                <span className={`transition-transform duration-200 text-[8px] ${mlOpen ? 'rotate-90' : ''}`}>▶</span>
+              </button>
+              {mlOpen && (
+                <div className="pl-3 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <button
+                    onClick={() => setActiveTab('ml-productivity')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'ml-productivity' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span>Productivity Prediction</span>
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('ml-demand')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'ml-demand' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span>Demand Forecast</span>
+                      <span className="text-[8px] bg-violet-500/10 border border-violet-500/20 px-1 rounded text-violet-400">Soon</span>
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('ml-defect')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'ml-defect' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span>Defect Prediction</span>
+                      <span className="text-[8px] bg-violet-500/10 border border-violet-500/20 px-1 rounded text-violet-400">Soon</span>
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('ml-attendance')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'ml-attendance' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span>Attendance Risk</span>
+                      <span className="text-[8px] bg-violet-500/10 border border-violet-500/20 px-1 rounded text-violet-400">Soon</span>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+
 
             {/* 6. AI Center Panel */}
             <div className="space-y-1">
@@ -3004,17 +3069,15 @@ function App() {
                     </button>
                     <button
                       onClick={() => {
-                        setPurchaseForm({
+                        setPoForm({
                           supplier_id: '',
-                          delivery_date: '',
-                          payment_terms: '30 Days',
-                          currency: 'LKR',
+                          expected_date: '',
                           remarks: '',
-                          items: [{ inventory_item_id: 0, quantity: '', unit_price: '', discount: '0' }]
+                          items: []
                         })
-                        setSelectedPurchaseId(null)
+                        setSelectedPOId(null)
                         setPurchaseSubmitError(null)
-                        setIsDraftPOOpen(true)
+                        setIsAddPOOpen(true)
                         setActiveTab('purchases')
                       }}
                       className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-zinc-200 rounded-lg shadow cursor-pointer transition-all active:scale-[0.98]"
@@ -3557,6 +3620,38 @@ function App() {
                 </div>
               </div>
             </div>
+          </div>
+        )}
+
+        {activeTab === 'ml-productivity' && (
+          <ProductivityPrediction
+            productionLines={productionLinesList}
+            productionOrders={productionOrders}
+            userEmail={userEmail || 'manager@garmentos.com'}
+          />
+        )}
+
+        {(activeTab === 'ml-demand' || activeTab === 'ml-defect' || activeTab === 'ml-attendance') && (
+          <div className="flex-1 p-8 flex flex-col items-center justify-center text-center max-w-lg mx-auto h-[60vh] space-y-4">
+            <div className="w-16 h-16 rounded-full bg-violet-600/10 border border-violet-500/20 text-violet-400 flex items-center justify-center text-2xl animate-pulse">
+              ⚙️
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-white uppercase tracking-wider">
+                {activeTab === 'ml-demand' ? 'Demand Forecast Model' : activeTab === 'ml-defect' ? 'Defect Prediction Model' : 'Attendance Risk Model'}
+              </h3>
+              <p className="text-xs text-zinc-500 leading-relaxed">
+                This predictive model is currently undergoing validation with historical datasets.
+                Once model training meets the threshold accuracy of &gt;88%, the operations console will activate.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('ml-productivity')}
+              className="px-4 py-2 border border-zinc-700 hover:bg-zinc-800 text-xs font-semibold text-zinc-350 hover:text-white rounded-lg transition-colors cursor-pointer"
+            >
+              Go to Productivity Prediction
+            </button>
           </div>
         )}
 
@@ -5474,6 +5569,8 @@ function App() {
                               <button
                                 onClick={async () => {
                                   setSelectedProductionOrderId(po.id)
+                                  setDetailsPrediction(null)
+                                  setDetailsSaved(false)
                                   try {
                                     const res = await axios.get(`http://127.0.0.1:8000/production/${po.id}`)
                                     setSelectedProductionOrder(res.data)
@@ -5484,7 +5581,7 @@ function App() {
                                 }}
                                   className="px-2 py-1 border border-zinc-800 hover:bg-zinc-850 hover:text-white rounded-lg text-xs font-semibold text-zinc-350 transition-all cursor-pointer"
                               >
-                                View Logs
+                                View Details & Predict
                               </button>
                               {userRole === 'manager' && (
                                 <button
@@ -9127,6 +9224,126 @@ function App() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+
+              {/* ML Productivity Prediction Integration */}
+              <div className="border-t border-zinc-800 pt-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0 flex items-center gap-1 font-mono">
+                    <span>🧠</span> ML Productivity Diagnostics
+                  </h3>
+                  {!detailsPrediction && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setDetailsPredicting(true);
+                        try {
+                          const productType = selectedProductionOrder.product?.product_name || 'Garment';
+                          const smvVal = productType.toLowerCase().includes('jacket') ? 32.5 : productType.toLowerCase().includes('t-shirt') ? 14.5 : 26.15;
+                          const payload = {
+                            quarter: 'Quarter 1',
+                            department: 'Sewing',
+                            day: 'Monday',
+                            team: 1,
+                            targeted_productivity: 0.80,
+                            smv: smvVal,
+                            wip: Math.round(selectedProductionOrder.quantity * 0.1) || 500,
+                            over_time: 3000,
+                            incentive: 40,
+                            idle_time: 0.0,
+                            idle_men: 0,
+                            no_of_style_change: 0,
+                            no_of_workers: 52.0
+                          };
+                          const response = await axios.post('http://127.0.0.1:8000/ml/predict', payload);
+                          setDetailsPrediction(response.data);
+                        } catch (err) {
+                          console.error(err);
+                          alert('Failed to run ML prediction.');
+                        } finally {
+                          setDetailsPredicting(false);
+                        }
+                      }}
+                      className="px-3 py-1 bg-violet-600/10 border border-violet-500/20 hover:bg-violet-600 text-[10px] font-bold text-violet-400 hover:text-white rounded-lg cursor-pointer transition-colors"
+                      disabled={detailsPredicting}
+                    >
+                      {detailsPredicting ? 'Simulating...' : 'Run Diagnostics'}
+                    </button>
+                  )}
+                </div>
+
+                {detailsPrediction && (
+                  <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-850 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Prediction Summary */}
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-[10px] text-zinc-500 uppercase font-bold">
+                          <span>Output Efficiency</span>
+                          <span className={detailsPrediction.risk_level === 'High' ? 'text-rose-500' : 'text-emerald-400'}>
+                            {detailsPrediction.risk_level} Risk
+                          </span>
+                        </div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-2xl font-black text-white font-mono">
+                            {(detailsPrediction.predicted_productivity * 100).toFixed(1)}%
+                          </span>
+                          <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                            detailsPrediction.status === 'Excellent' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
+                            detailsPrediction.status === 'Good' ? 'bg-violet-500/10 border-violet-500/20 text-violet-400' :
+                            detailsPrediction.status === 'Average' ? 'bg-amber-500/10 border-amber-500/20 text-amber-500' :
+                            'bg-rose-500/10 border-rose-500/20 text-rose-500'
+                          }`}>
+                            {detailsPrediction.status}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-zinc-500">
+                          Confidence: <span className="font-mono text-zinc-300 font-bold">{detailsPrediction.confidence}%</span>
+                        </div>
+                      </div>
+
+                      {/* Recommendations */}
+                      <div className="text-[10px] text-zinc-400 space-y-1">
+                        <span className="font-bold uppercase tracking-wider text-zinc-500 block text-[8px] font-mono">Primary Insight</span>
+                        <p className="m-0 leading-relaxed font-medium bg-zinc-900/30 p-2 rounded-lg border border-zinc-900">
+                          {detailsPrediction.recommendations[0] || 'Line settings are nominal.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Quick Save prediction */}
+                    <div className="flex justify-end pt-2 border-t border-zinc-900">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setDetailsSaving(true);
+                          try {
+                            const payload = {
+                              team: '1',
+                              department: 'Sewing',
+                              predicted_productivity: detailsPrediction.predicted_productivity,
+                              confidence: detailsPrediction.confidence,
+                              predicted_by: userEmail || 'manager@garmentos.com'
+                            };
+                            await axios.post('http://127.0.0.1:8000/predictions/', payload);
+                            setDetailsSaved(true);
+                          } catch (err) {
+                            console.error(err);
+                            alert('Failed to save prediction.');
+                          } finally {
+                            setDetailsSaving(false);
+                          }
+                        }}
+                        disabled={detailsSaving || detailsSaved}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                          detailsSaved ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/25' :
+                          'bg-zinc-800 hover:bg-zinc-750 text-zinc-300 border border-zinc-700/60'
+                        }`}
+                      >
+                        {detailsSaving ? 'Saving...' : detailsSaved ? '✓ Saved' : 'Save Prediction Output'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
