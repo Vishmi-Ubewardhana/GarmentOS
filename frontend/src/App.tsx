@@ -86,7 +86,11 @@ function App() {
     'lines' |
     'defects' |
     'machines' |
-    'reports'
+    'reports' |
+    'ml-productivity' |
+    'ml-demand' |
+    'ml-defect' |
+    'ml-attendance'
   >('dashboard')
 
   // Worker registry state
