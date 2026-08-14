@@ -17,6 +17,28 @@ interface ProductivityChartProps {
   history: PredictionHistoryItem[];
 }
 
+interface CustomTooltipProps {
+  active?: boolean;
+  payload?: Array<{ name: string; value: number; color: string }>;
+  label?: string;
+}
+
+const CustomTooltip = ({ active, payload, label }: CustomTooltipProps) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-zinc-950 border border-zinc-800 p-2.5 rounded-lg text-[10px] font-mono shadow-xl">
+        <p className="text-zinc-500 font-bold mb-1">{label}</p>
+        {payload.map((p) => (
+          <p key={p.name} style={{ color: p.color }}>
+            {p.name}: <span className="font-bold text-white">{p.value}%</span>
+          </p>
+        ))}
+      </div>
+    );
+  }
+  return null;
+};
+
 export const ProductivityChart: React.FC<ProductivityChartProps> = ({ history }) => {
   const trendData = [...history]
     .reverse()
@@ -49,22 +71,6 @@ export const ProductivityChart: React.FC<ProductivityChartProps> = ({ history })
       actual: Math.round(item.actual_productivity! * 100),
     }))
     .reverse();
-
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-zinc-950 border border-zinc-800 p-2.5 rounded-lg text-[10px] font-mono shadow-xl">
-          <p className="text-zinc-500 font-bold mb-1">{label}</p>
-          {payload.map((p: any) => (
-            <p key={p.name} style={{ color: p.color }}>
-              {p.name}: <span className="font-bold text-white">{p.value}%</span>
-            </p>
-          ))}
-        </div>
-      );
-    }
-    return null;
-  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

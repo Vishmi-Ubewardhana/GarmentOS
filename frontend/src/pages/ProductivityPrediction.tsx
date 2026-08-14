@@ -18,8 +18,8 @@ import { ProductivityChart } from '../components/ProductivityChart';
 import { AIPredictionAssistant } from '../components/AIPredictionAssistant';
 
 interface ProductivityPredictionProps {
-  productionLines: any[];
-  productionOrders: any[];
+  productionLines: Array<{ id: number | string; line_name: string; worker_count: number; capacity?: number }>;
+  productionOrders: Array<{ id: string; production_number: string; priority?: string; quantity: number; product?: { product_name?: string } }>;
   userEmail: string;
 }
 
@@ -59,7 +59,17 @@ export const ProductivityPrediction: React.FC<ProductivityPredictionProps> = ({
   };
 
   useEffect(() => {
-    loadHistory();
+    let isMounted = true;
+    getPredictions()
+      .then((data) => {
+        if (isMounted) setHistory(data);
+      })
+      .catch((err) => {
+        console.error('Error loading prediction history:', err);
+      });
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const handlePredict = async (data: ProductivityRequest) => {

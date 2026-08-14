@@ -4,8 +4,8 @@ import type { ProductivityRequest } from '../services/productivityApi';
 interface PredictionFormProps {
   onSubmit: (data: ProductivityRequest) => void;
   loading: boolean;
-  productionLines: any[];
-  productionOrders: any[];
+  productionLines: Array<{ id: number | string; line_name: string; worker_count: number; capacity?: number }>;
+  productionOrders: Array<{ id: string; production_number: string; priority?: string; quantity: number; product?: { product_name?: string } }>;
   initialValues?: Partial<ProductivityRequest>;
 }
 
@@ -49,7 +49,7 @@ export const PredictionForm: React.FC<PredictionFormProps> = ({
 
     setFormData(prev => ({
       ...prev,
-      team: line.id,
+      team: typeof line.id === 'number' ? line.id : (parseInt(String(line.id), 10) || 1),
       no_of_workers: line.worker_count > 0 ? line.worker_count : 45,
       department: line.line_name.toLowerCase().includes('finishing') ? 'Finishing' : 'Sewing',
       wip: line.capacity ? line.capacity * 2.5 : 900,

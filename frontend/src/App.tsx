@@ -209,7 +209,7 @@ function App() {
 
   // Leave Modals
   const [isApplyLeaveOpen, setIsApplyLeaveOpen] = useState(false)
-  const [isCancelLeaveOpen, setIsCancelLeaveOpen] = useState(false)
+  const [_isCancelLeaveOpen, _setIsCancelLeaveOpen] = useState(false)
   
   // Leave active form states
   const [leaveForm, setLeaveForm] = useState({
@@ -220,7 +220,7 @@ function App() {
     reason: '',
     attachment: ''
   })
-  const [selectedLeaveId, setSelectedLeaveId] = useState<number | null>(null)
+  const [_selectedLeaveId, _setSelectedLeaveId] = useState<number | null>(null)
   const [leaveSubmitting, setLeaveSubmitting] = useState(false)
   const [leaveSubmitError, setLeaveSubmitError] = useState<string | null>(null)
 
@@ -289,7 +289,7 @@ function App() {
   // Supplier states
   const [suppliersList, setSuppliersList] = useState<any[]>([])
   const [suppliersLoading, setSuppliersLoading] = useState(false)
-  const [suppliersError, setSuppliersError] = useState<string | null>(null)
+  const [_suppliersError, setSuppliersError] = useState<string | null>(null)
   const [suppliersSearch, setSuppliersSearch] = useState('')
   const [suppliersStatusFilter, setSuppliersStatusFilter] = useState('')
   const [suppliersCountryFilter, setSuppliersCountryFilter] = useState('')
@@ -329,7 +329,7 @@ function App() {
   // Purchase states
   const [purchaseOrdersList, setPurchaseOrdersList] = useState<any[]>([])
   const [purchaseOrdersLoading, setPurchaseOrdersLoading] = useState(false)
-  const [purchaseOrdersError, setPurchaseOrdersError] = useState<string | null>(null)
+  const [_purchaseOrdersError, setPurchaseOrdersError] = useState<string | null>(null)
   const [purchaseSearch, setPurchaseSearch] = useState('')
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState('')
   const [selectedPOId, setSelectedPOId] = useState<string | null>(null)
@@ -413,7 +413,7 @@ function App() {
   })
   const [notificationsList, setNotificationsList] = useState<any[]>([])
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
-  const [dashboardLoading, setDashboardLoading] = useState(false)
+  const [_dashboardLoading, _setDashboardLoading] = useState(false)
 
   // --- Animations & Transitions States ---
   const slogans = [
@@ -446,7 +446,7 @@ function App() {
   // Production Management
   const [productionOrders, setProductionOrders] = useState<any[]>([])
   const [productionOrdersLoading, setProductionOrdersLoading] = useState(false)
-  const [productionOrdersError, setProductionOrdersError] = useState<string | null>(null)
+  const [_productionOrdersError, setProductionOrdersError] = useState<string | null>(null)
   const [productsList, setProductsList] = useState<any[]>([])
   const [customerOrdersList, setCustomerOrdersList] = useState<any[]>([])
   const [productionSearch, setProductionSearch] = useState('')
@@ -470,7 +470,7 @@ function App() {
     product_performance: []
   })
 
-  const [productionOrderForm, setProductionOrderForm] = useState({
+  const [productionOrderForm, setProductionOrderForm] = useState(() => ({
     customer_order_id: '',
     product_id: '',
     quantity: '',
@@ -478,7 +478,7 @@ function App() {
     planned_end: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     priority: 'Medium',
     remarks: ''
-  })
+  }))
 
   const [productionEntryForm, setProductionEntryForm] = useState({
     production_order_id: '',
@@ -552,7 +552,7 @@ function App() {
     maintenance_cost: 0.0
   })
 
-  const [machineForm, setMachineForm] = useState({
+  const [machineForm, setMachineForm] = useState(() => ({
     machine_code: '',
     machine_name: '',
     brand: '',
@@ -562,15 +562,15 @@ function App() {
     status: 'Active',
     line_id: '',
     department_id: ''
-  })
+  }))
 
-  const [maintenanceForm, setMaintenanceForm] = useState({
+  const [maintenanceForm, setMaintenanceForm] = useState(() => ({
     maintenance_date: new Date().toISOString().split('T')[0],
     technician: '',
     cost: '',
     description: '',
     next_maintenance: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-  })
+  }))
 
   const [breakdownForm, setBreakdownForm] = useState({
     breakdown_date: new Date().toISOString().split('T')[0],
@@ -589,6 +589,17 @@ function App() {
       delete axios.defaults.headers.common['Authorization']
     }
   }, [token])
+
+  // Handle Logout
+  const handleLogout = () => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('role')
+    localStorage.removeItem('email')
+    setToken(null)
+    setUserRole(null)
+    setUserEmail(null)
+    setWorkers([])
+  }
 
   // Fetch Workers
   const fetchWorkers = async () => {
@@ -1599,6 +1610,28 @@ function App() {
     }
   }
 
+  // Fetch Inventory Items
+  const fetchInventoryItems = async () => {
+    if (!token) return
+    setInventoryLoading(true)
+    setInventoryError(null)
+    try {
+      const params: any = {}
+      if (inventorySearch) params.search = inventorySearch
+      if (inventoryCategoryFilter) params.category_id = inventoryCategoryFilter
+      if (inventoryWarehouseFilter) params.warehouse_id = inventoryWarehouseFilter
+      if (inventoryLowStockFilter) params.low_stock = true
+      
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/inventory/items', { params })
+      setInventoryList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      setInventoryError(err.response?.data?.detail || 'Could not fetch inventory items.')
+    } finally {
+      setInventoryLoading(false)
+    }
+  }
+
   // Handle PO Goods Received Log
   const handlePOReceiveSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -1786,28 +1819,6 @@ function App() {
       }
     }
   }, [activeTab, token, userRole, suppliersSearch, suppliersStatusFilter, suppliersCountryFilter, purchaseSearch, purchaseStatusFilter, productionSearch, productionStatusFilter])
-
-  // Fetch Inventory Items
-  const fetchInventoryItems = async () => {
-    if (!token) return
-    setInventoryLoading(true)
-    setInventoryError(null)
-    try {
-      const params: any = {}
-      if (inventorySearch) params.search = inventorySearch
-      if (inventoryCategoryFilter) params.category_id = inventoryCategoryFilter
-      if (inventoryWarehouseFilter) params.warehouse_id = inventoryWarehouseFilter
-      if (inventoryLowStockFilter) params.low_stock = true
-      
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/inventory/items', { params })
-      setInventoryList(response.data)
-    } catch (err: any) {
-      console.error(err)
-      setInventoryError(err.response?.data?.detail || 'Could not fetch inventory items.')
-    } finally {
-      setInventoryLoading(false)
-    }
-  }
 
   // Fetch Inventory Dashboard Stats
   const fetchInventoryDashboard = async () => {
@@ -2121,17 +2132,6 @@ function App() {
     } finally {
       setLoginLoading(false)
     }
-  }
-
-  // Handle Logout
-  const handleLogout = () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('role')
-    localStorage.removeItem('email')
-    setToken(null)
-    setUserRole(null)
-    setUserEmail(null)
-    setWorkers([])
   }
 
   // Form Field Change

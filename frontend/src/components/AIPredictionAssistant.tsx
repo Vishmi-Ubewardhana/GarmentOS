@@ -54,7 +54,7 @@ export const AIPredictionAssistant: React.FC<AIPredictionAssistantProps> = ({ cu
       const reply = await askAiAssistant(text, currentFormInput);
       clearInterval(stepInterval);
       setMessages((prev) => [...prev, { sender: 'ai', text: reply }]);
-    } catch (err) {
+    } catch {
       clearInterval(stepInterval);
       setMessages((prev) => [
         ...prev,
