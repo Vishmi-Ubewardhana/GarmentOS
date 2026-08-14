@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from app.schemas.ml import (
     ProductivityRequest,
@@ -12,168 +12,228 @@ from app.services.predictor import ProductivityPredictor
 router = APIRouter()
 
 
+# =========================================================
+# PRODUCTIVITY PREDICTION
+# =========================================================
+
 @router.post(
     "/productivity/predict",
     response_model=ProductivityResponse
 )
-def predict_productivity(data: ProductivityRequest):
+def predict_productivity(
+    data: ProductivityRequest
+):
 
-    # ==========================================
-    # 1. Run ML model
-    # ==========================================
+    try:
 
-    prediction, confidence = ProductivityPredictor.predict(data)
+        # -------------------------------------------------
+        # Run ML model
+        # -------------------------------------------------
 
-    # Model returns productivity between 0 and 1
-    # Convert to percentage
-    prediction = round(float(prediction) * 100, 2)
+        raw_prediction = (
+            ProductivityPredictor.predict(data)
+        )
+
+        # -------------------------------------------------
+        # Convert model output to percentage
+        # -------------------------------------------------
+
+        prediction = raw_prediction * 100
+
+        prediction = round(
+            prediction,
+            2
+        )
+
+        # -------------------------------------------------
+        # Status and risk
+        # -------------------------------------------------
+
+        if prediction >= 90:
+
+            status = "Excellent"
+            risk = "Low"
+
+        elif prediction >= 80:
+
+            status = "Good"
+            risk = "Low"
+
+        elif prediction >= 70:
+
+            status = "Average"
+            risk = "Medium"
+
+        else:
+
+            status = "Poor"
+            risk = "High"
+
+        # -------------------------------------------------
+        # Factor analysis
+        # -------------------------------------------------
+
+        factors = calculate_factors(data)
+
+        # -------------------------------------------------
+        # Recommendations
+        # -------------------------------------------------
+
+        recommendations = generate_recommendations(
+            data,
+            prediction
+        )
+
+        # -------------------------------------------------
+        # Response
+        # -------------------------------------------------
+
+        return ProductivityResponse(
+
+            predicted_productivity=prediction,
+
+            # Real confidence not implemented yet
+            confidence=None,
+
+            status=status,
+
+            risk_level=risk,
+
+            factors=factors,
+
+            recommendations=recommendations,
+        )
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Prediction failed: {str(e)}"
+        )
 
 
-    # ==========================================
-    # 2. Determine status and risk
-    # ==========================================
+# =========================================================
+# FACTOR ANALYSIS
+# =========================================================
 
-    if prediction >= 90:
+def calculate_factors(data):
 
-        status = "Excellent"
-        risk = "Low"
+    factors = []
 
-    elif prediction >= 80:
+    # Worker availability
+    if data.no_of_workers > 0:
 
-        status = "Good"
-        risk = "Low"
+        factors.append(
+            FactorImpact(
+                name="Workers",
+                impact=0,
+                label="Available"
+            )
+        )
 
-    elif prediction >= 70:
+    # Idle time
+    if data.idle_time == 0:
 
-        status = "Average"
-        risk = "Medium"
+        factors.append(
+            FactorImpact(
+                name="Idle Time",
+                impact=0,
+                label="Low"
+            )
+        )
 
     else:
 
-        status = "Poor"
-        risk = "High"
+        factors.append(
+            FactorImpact(
+                name="Idle Time",
+                impact=0,
+                label="Needs Attention"
+            )
+        )
+
+    # Overtime
+    if data.over_time > 0:
+
+        factors.append(
+            FactorImpact(
+                name="Overtime",
+                impact=0,
+                label="Present"
+            )
+        )
+
+    # Incentive
+    if data.incentive > 0:
+
+        factors.append(
+            FactorImpact(
+                name="Incentive",
+                impact=0,
+                label="Available"
+            )
+        )
+
+    return factors
 
 
-    # ==========================================
-    # 3. Factor analysis
-    # ==========================================
+# =========================================================
+# RECOMMENDATIONS
+# =========================================================
 
-    factors = [
-
-        FactorImpact(
-            name="Workers",
-            impact=18,
-            label="Positive"
-        ),
-
-        FactorImpact(
-            name="Idle Time",
-            impact=-12,
-            label="Negative"
-        ),
-
-        FactorImpact(
-            name="Overtime",
-            impact=6,
-            label="Positive"
-        ),
-
-        FactorImpact(
-            name="Incentive",
-            impact=5,
-            label="Positive"
-        ),
-
-        FactorImpact(
-            name="SMV",
-            impact=3,
-            label="Positive"
-        ),
-    ]
-
-
-    # ==========================================
-    # 4. Generate recommendations
-    # ==========================================
+def generate_recommendations(
+    data,
+    prediction
+):
 
     recommendations = []
 
+    # Productivity
     if prediction >= 90:
 
         recommendations.append(
-            "Current staffing is sufficient."
-        )
-
-        recommendations.append(
-            "Maintain current production schedule."
-        )
-
-        recommendations.append(
-            "No additional workers required."
+            "Expected productivity is above target."
         )
 
     elif prediction >= 80:
 
         recommendations.append(
-            "Production performance is good."
-        )
-
-        recommendations.append(
-            "Reduce idle time where possible."
-        )
-
-        recommendations.append(
-            "Monitor worker performance."
-        )
-
-    elif prediction >= 70:
-
-        recommendations.append(
-            "Consider improving worker allocation."
-        )
-
-        recommendations.append(
-            "Reduce idle time."
-        )
-
-        recommendations.append(
-            "Monitor overtime levels."
+            "Productivity is within an acceptable range."
         )
 
     else:
 
         recommendations.append(
-            "Review team allocation."
+            "Review the production team's performance."
         )
+
+    # Workers
+    if data.no_of_workers > 0:
 
         recommendations.append(
-            "Reduce machine downtime."
+            "Current worker allocation can be reviewed "
+            "against production requirements."
         )
+
+    # Idle time
+    if data.idle_time > 0:
 
         recommendations.append(
-            "Increase supervision."
+            "Reduce idle time to improve productivity."
         )
+
+    # Overtime
+    if data.over_time > 0:
 
         recommendations.append(
-            "Consider additional worker support."
+            "Monitor overtime to prevent excessive workload."
         )
 
+    # WIP
+    if data.wip > 0:
 
-    # ==========================================
-    # 5. Return response
-    # ==========================================
+        recommendations.append(
+            "Monitor work-in-progress against production capacity."
+        )
 
-    return ProductivityResponse(
-
-        predicted_productivity=prediction,
-
-        confidence=float(confidence),
-
-        status=status,
-
-        risk_level=risk,
-
-        factors=factors,
-
-        recommendations=recommendations
-    )
+    return recommendations

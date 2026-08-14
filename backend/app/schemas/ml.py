@@ -1,34 +1,47 @@
-from pydantic import BaseModel
+from datetime import date
 from typing import List, Optional
 
+from pydantic import BaseModel, Field
 
-# ============================================================
+
+# =========================================================
 # PRODUCTIVITY PREDICTION REQUEST
-# ============================================================
+# =========================================================
 
 class ProductivityRequest(BaseModel):
+    production_date: date
+
     quarter: str
     department: str
     day: str
-    team: int
 
-    targeted_productivity: float
-    smv: float
-    wip: float
+    team: int = Field(gt=0)
 
-    over_time: int
-    incentive: int
+    targeted_productivity: float = Field(
+        ge=0,
+        le=1
+    )
 
-    idle_time: float
-    idle_men: int
+    smv: float = Field(gt=0)
 
-    no_of_style_change: int
-    no_of_workers: float
+    wip: float = Field(ge=0)
+
+    over_time: int = Field(ge=0)
+
+    incentive: int = Field(ge=0)
+
+    idle_time: float = Field(ge=0)
+
+    idle_men: int = Field(ge=0)
+
+    no_of_style_change: int = Field(ge=0)
+
+    no_of_workers: int = Field(gt=0)
 
 
-# ============================================================
+# =========================================================
 # FACTOR IMPACT
-# ============================================================
+# =========================================================
 
 class FactorImpact(BaseModel):
     name: str
@@ -36,15 +49,16 @@ class FactorImpact(BaseModel):
     label: str
 
 
-# ============================================================
-# PRODUCTIVITY PREDICTION RESPONSE
-# ============================================================
+# =========================================================
+# PRODUCTIVITY RESPONSE
+# =========================================================
 
 class ProductivityResponse(BaseModel):
     predicted_productivity: float
-    confidence: float
+    confidence: Optional[float] = None
 
     status: str
+
     risk_level: str
 
     factors: List[FactorImpact]
@@ -52,9 +66,9 @@ class ProductivityResponse(BaseModel):
     recommendations: List[str]
 
 
-# ============================================================
+# =========================================================
 # AI CHAT
-# ============================================================
+# =========================================================
 
 class ChatRequest(BaseModel):
     message: str
