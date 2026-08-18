@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 # =========================================================
 
 class ProductivityRequest(BaseModel):
-    production_date: date
+    production_date: Optional[date] = Field(default_factory=date.today)
 
     quarter: str
     department: str

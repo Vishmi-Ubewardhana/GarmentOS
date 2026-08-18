@@ -32,30 +32,97 @@ def create_product(db: Session, schema: ProductCreate):
     return db_prod
 
 # --- Machine CRUD ---
+# --- Machine CRUD ---
 def get_machines(db: Session, status: Optional[str] = None, skip: int = 0, limit: int = 100):
     query = db.query(Machine)
     if status:
         query = query.filter(Machine.status == status)
-    return query.offset(skip).limit(limit).all()
+    machines = query.offset(skip).limit(limit).all()
+    
+    # Dynamically attach fields for Pydantic serialization
+    from app.models.line_machine import LineMachine
+    for m in machines:
+        m.category = m.machine_type
+        m.brand = None
+        m.purchase_date = None
+        m.warranty_expiry = None
+        
+        lm = db.query(LineMachine).filter(LineMachine.machine_id == m.id).first()
+        m.line_id = lm.line_id if lm else None
+        m.department_id = None
+    return machines
 
 def get_machine(db: Session, machine_id: UUID):
-    return db.query(Machine).filter(Machine.id == machine_id).first()
+    m = db.query(Machine).filter(Machine.id == machine_id).first()
+    if m:
+        from app.models.line_machine import LineMachine
+        m.category = m.machine_type
+        m.brand = None
+        m.purchase_date = None
+        m.warranty_expiry = None
+        lm = db.query(LineMachine).filter(LineMachine.machine_id == m.id).first()
+        m.line_id = lm.line_id if lm else None
+        m.department_id = None
+    return m
 
 def create_machine(db: Session, schema: MachineCreate):
-    db_mach = Machine(**schema.model_dump())
+    dump = schema.model_dump()
+    db_mach = Machine(
+        machine_code=dump.get("machine_code"),
+        machine_name=dump.get("machine_name"),
+        machine_type=dump.get("category") or "Sewing",
+        status=dump.get("status") or "Active"
+    )
     db.add(db_mach)
     db.commit()
     db.refresh(db_mach)
+    
+    # Assign to line if line_id is specified
+    line_id = dump.get("line_id")
+    if line_id is not None:
+        from app.models.line_machine import LineMachine
+        lm = LineMachine(line_id=line_id, machine_id=db_mach.id)
+        db.add(lm)
+        db.commit()
+        
+    db_mach.category = db_mach.machine_type
+    db_mach.brand = None
+    db_mach.purchase_date = None
+    db_mach.warranty_expiry = None
+    db_mach.line_id = line_id
+    db_mach.department_id = None
     return db_mach
 
 def update_machine(db: Session, machine_id: UUID, update_data: dict):
     db_mach = get_machine(db, machine_id)
     if not db_mach:
         return None
-    for k, v in update_data.items():
-        setattr(db_mach, k, v)
+    
+    # Filter keys matching Machine attributes
+    db_mach.machine_code = update_data.get("machine_code") or db_mach.machine_code
+    db_mach.machine_name = update_data.get("machine_name") or db_mach.machine_name
+    db_mach.machine_type = update_data.get("category") or db_mach.machine_type
+    db_mach.status = update_data.get("status") or db_mach.status
+    
     db.commit()
     db.refresh(db_mach)
+    
+    # Update line assignment
+    line_id = update_data.get("line_id")
+    from app.models.line_machine import LineMachine
+    if line_id is not None:
+        # Delete existing line assignment and insert new one
+        db.query(LineMachine).filter(LineMachine.machine_id == db_mach.id).delete()
+        lm = LineMachine(line_id=line_id, machine_id=db_mach.id)
+        db.add(lm)
+        db.commit()
+        
+    db_mach.category = db_mach.machine_type
+    db_mach.brand = None
+    db_mach.purchase_date = None
+    db_mach.warranty_expiry = None
+    db_mach.line_id = line_id
+    db_mach.department_id = None
     return db_mach
 
 def delete_machine(db: Session, machine_id: UUID):

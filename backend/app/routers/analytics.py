@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import func, and_, desc
+from sqlalchemy import func, and_, desc, case
 from datetime import date, timedelta
 from typing import List, Optional, Dict, Any
 import pandas as pd
@@ -57,7 +57,7 @@ def get_analytics_trends(
         att_query = db.query(
             Attendance.date.label("date"),
             func.count(Attendance.id).label("total"),
-            func.sum(func.case((Attendance.status == "Present", 1), else_=0)).label("present")
+            func.sum(case((Attendance.status == "present", 1), else_=0)).label("present")
         ).filter(
             and_(Attendance.date >= from_date, Attendance.date <= to_date)
         ).group_by(Attendance.date).order_by(Attendance.date.asc())

@@ -17,7 +17,9 @@ interface Worker {
   phone: string
   email: string | null
   address: string
+  department_id?: number
   department: string
+  designation_id?: number
   designation: string
   salary: number
   join_date: string
@@ -80,6 +82,7 @@ function App() {
     'departments' |
     'designations' |
     'leaves' |
+    'payroll' |
     'inventory' |
     'suppliers' |
     'purchases' |
@@ -88,6 +91,7 @@ function App() {
     'defects' |
     'machines' |
     'reports' |
+    'diagnostics-analytics' |
     'ml-productivity' |
     'ml-demand' |
     'ml-defect' |
@@ -219,7 +223,8 @@ function App() {
     start_date: new Date().toISOString().split('T')[0],
     end_date: new Date().toISOString().split('T')[0],
     reason: '',
-    attachment: ''
+    attachment: '',
+    request_source: 'Email'
   })
   const [_selectedLeaveId, _setSelectedLeaveId] = useState<number | null>(null)
   const [leaveSubmitting, setLeaveSubmitting] = useState(false)
@@ -231,6 +236,24 @@ function App() {
   const [approvedThisMonth, setApprovedThisMonth] = useState(0)
   const [rejectedThisMonth, setRejectedThisMonth] = useState(0)
   const [leaveStatsDept, setLeaveStatsDept] = useState<any[]>([])
+
+  // Payroll states
+  const [payrollList, setPayrollList] = useState<any[]>([])
+  const [payrollLoading, setPayrollLoading] = useState(false)
+  const [payrollError, setPayrollError] = useState<string | null>(null)
+  const [isAddPayrollOpen, setIsAddPayrollOpen] = useState(false)
+  const [payrollForm, setPayrollForm] = useState({
+    worker_id: '',
+    month: new Date().toISOString().substring(0, 7),
+    basic: '',
+    incentive: '0.00',
+    overtime_pay: '0.00',
+    status: 'draft'
+  })
+  const [payrollSubmitting, setPayrollSubmitting] = useState(false)
+  const [payrollSubmitError, setPayrollSubmitError] = useState<string | null>(null)
+  const [payrollMonthFilter, setPayrollMonthFilter] = useState('')
+  const [payrollStatusFilter, setPayrollStatusFilter] = useState('')
 
   // Inventory state
   const [inventoryList, setInventoryList] = useState<any[]>([])
@@ -387,6 +410,7 @@ function App() {
   })
 
   // --- SaaS Overhaul Navigation & UI States ---
+  const [activeAccordionGroup, setActiveAccordionGroup] = useState<string | null>('operations')
   const [hrOpen, setHrOpen] = useState(true)
   const [prodOpen, setProdOpen] = useState(true)
   const [invOpen, setInvOpen] = useState(true)
@@ -602,6 +626,30 @@ function App() {
     setWorkers([])
   }
 
+  // Generate unique employee number department-wise
+  const generateEmployeeNo = (deptId: string) => {
+    const selectedDeptObj = departmentsList.find(d => d.department_id.toString() === deptId)
+    if (!selectedDeptObj) return ''
+    const prefix = selectedDeptObj.department_code ? selectedDeptObj.department_code.toUpperCase() : 'EMP'
+    
+    // Check existing workers matching department prefix
+    const matchingWorkers = workers.filter(w => 
+      w.department_id?.toString() === deptId || 
+      w.employee_no.toUpperCase().startsWith(prefix)
+    )
+    
+    let maxNum = 1000
+    matchingWorkers.forEach(w => {
+      const match = w.employee_no.match(/\d+$/)
+      if (match) {
+        const num = parseInt(match[0], 10)
+        if (num > maxNum) maxNum = num
+      }
+    })
+    
+    return `${prefix}-${maxNum + 1}`
+  }
+
   // Fetch Workers
   const fetchWorkers = async () => {
     if (!token) return
@@ -676,7 +724,7 @@ function App() {
 
   // If workers are loaded for registry, also ensure they are loaded when starting log modal
   useEffect(() => {
-    if (token && activeTab === 'attendance' && userRole !== 'store_keeper' && workers.length === 0) {
+    if (token && (activeTab === 'attendance' || activeTab === 'leaves' || activeTab === 'payroll') && userRole !== 'store_keeper' && workers.length === 0) {
       fetchWorkers()
     }
   }, [activeTab, token])
@@ -713,6 +761,79 @@ function App() {
       setAttendanceSubmitting(false)
     }
   }
+  // Fetch Payroll Records
+  const fetchPayrolls = async () => {
+    if (!token) return
+    setPayrollLoading(true)
+    setPayrollError(null)
+    try {
+      const params: any = {}
+      if (payrollMonthFilter) params.month = payrollMonthFilter
+      if (payrollStatusFilter) params.status = payrollStatusFilter
+      const response = await axios.get<any[]>('http://127.0.0.1:8000/payroll/', { params })
+      setPayrollList(response.data)
+    } catch (err: any) {
+      console.error(err)
+      setPayrollError(err.response?.data?.detail || 'Could not fetch payroll records.')
+    } finally {
+      setPayrollLoading(false)
+    }
+  }
+
+  // Handle Payroll Form Submit (create payroll sheet)
+  const handlePayrollSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPayrollSubmitting(true)
+    setPayrollSubmitError(null)
+    try {
+      const payload = {
+        worker_id: parseInt(payrollForm.worker_id),
+        month: payrollForm.month,
+        basic: parseFloat(payrollForm.basic),
+        incentive: parseFloat(payrollForm.incentive || '0.00'),
+        overtime_pay: parseFloat(payrollForm.overtime_pay || '0.00'),
+        status: payrollForm.status || 'draft'
+      }
+      await axios.post('http://127.0.0.1:8000/payroll/', payload)
+      setIsAddPayrollOpen(false)
+      fetchPayrolls()
+    } catch (err: any) {
+      console.error(err)
+      setPayrollSubmitError(err.response?.data?.detail || 'Error generating payroll record.')
+    } finally {
+      setPayrollSubmitting(false)
+    }
+  }
+
+  // Handle Payroll Approve / Pay
+  const handlePayrollStatusChange = async (id: string, newStatus: string) => {
+    try {
+      await axios.put(`http://127.0.0.1:8000/payroll/${id}`, { status: newStatus })
+      fetchPayrolls()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error updating payroll status.')
+    }
+  }
+
+  // Handle Payroll Delete
+  const handlePayrollDelete = async (id: string) => {
+    if (!window.confirm('Are you sure you want to delete this payroll record?')) return
+    try {
+      await axios.delete(`http://127.0.0.1:8000/payroll/${id}`)
+      fetchPayrolls()
+    } catch (err: any) {
+      console.error(err)
+      alert(err.response?.data?.detail || 'Error deleting payroll record.')
+    }
+  }
+
+  // Trigger payroll fetch when filters or tab change
+  useEffect(() => {
+    if (token && activeTab === 'payroll') {
+      fetchPayrolls()
+    }
+  }, [payrollMonthFilter, payrollStatusFilter, token, activeTab])
 
   // Handle Attendance Delete submission
   const handleAttendanceDelete = async () => {
@@ -2001,7 +2122,9 @@ function App() {
         leave_type: leaveForm.leave_type,
         start_date: leaveForm.start_date,
         end_date: leaveForm.end_date,
-        reason: leaveForm.reason || null,
+        reason: userRole !== 'worker' 
+          ? `[${leaveForm.request_source || 'Email'}] ${leaveForm.reason || ''}` 
+          : (leaveForm.reason || null),
         attachment: leaveForm.attachment || null
       }
       
@@ -2180,7 +2303,6 @@ function App() {
     setIsDeleteModalOpen(true)
   }
 
-  // Submit operations
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
@@ -2189,6 +2311,7 @@ function App() {
       await axios.post(API_BASE_URL, {
         ...formData,
         department_id: formData.department_id ? parseInt(formData.department_id) : null,
+        designation_id: formData.designation_id ? parseInt(formData.designation_id) : null,
         email: formData.email || null,
         salary: parseFloat(formData.salary)
       })
@@ -2211,6 +2334,7 @@ function App() {
       await axios.put(`${API_BASE_URL}/${selectedWorkerId}`, {
         ...formData,
         department_id: formData.department_id ? parseInt(formData.department_id) : null,
+        designation_id: formData.designation_id ? parseInt(formData.designation_id) : null,
         email: formData.email || null,
         salary: parseFloat(formData.salary)
       })
@@ -2403,44 +2527,63 @@ function App() {
           </div>
 
           {/* Navigation Accordions */}
-          <nav className="p-4 space-y-3 flex-1">
-            {/* 1. Dashboard Tab Link */}
-            <button
-              onClick={() => setActiveTab('dashboard')}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                activeTab === 'dashboard'
-                  ? 'bg-zinc-800 text-zinc-100 shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-850/40'
-              }`}
-            >
-              <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
-              🏠 Dashboard
-            </button>
-
-            {/* 2. Human Resources Accordion Group */}
+          <nav className="p-4 space-y-2.5 flex-1">
+            {/* 1. OPERATIONS Accordion Group */}
             <div className="space-y-1">
               <button
-                onClick={() => setHrOpen(!hrOpen)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-550 hover:text-zinc-350 cursor-pointer"
+                onClick={() => setActiveAccordionGroup(activeAccordionGroup === 'operations' ? null : 'operations')}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-400 hover:text-white cursor-pointer transition-colors"
               >
-                <span>👥 Human Resources</span>
-                <span className={`transition-transform duration-200 text-[8px] ${hrOpen ? 'rotate-90' : ''}`}>▶</span>
+                <span>📋 Operations</span>
+                <span className={`transition-transform duration-200 text-[8px] ${activeAccordionGroup === 'operations' ? 'rotate-90' : ''}`}>▶</span>
               </button>
-              {hrOpen && (
+              {activeAccordionGroup === 'operations' && (
+                <div className="pl-3 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <button
+                    onClick={() => {
+                      setActiveTab('dashboard')
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'dashboard' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span>🏠 Core Dashboard</span>
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('reports')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'reports' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span>Historical Reports</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 2. WORKFORCE Accordion Group */}
+            <div className="space-y-1">
+              <button
+                onClick={() => setActiveAccordionGroup(activeAccordionGroup === 'workforce' ? null : 'workforce')}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-400 hover:text-white cursor-pointer transition-colors"
+              >
+                <span>👥 Workforce</span>
+                <span className={`transition-transform duration-200 text-[8px] ${activeAccordionGroup === 'workforce' ? 'rotate-90' : ''}`}>▶</span>
+              </button>
+              {activeAccordionGroup === 'workforce' && (
                 <div className="pl-3 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   <button
                     onClick={() => setActiveTab('workers')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'workers' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'workers' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span>Workers Registry</span>
-                    {isBlocked && <span className="text-[8px] bg-rose-500/10 border border-rose-500/20 px-1 rounded text-rose-400 ml-auto">lock</span>}
                   </button>
                   <button
                     onClick={() => setActiveTab('attendance')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'attendance' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'attendance' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span>Attendance Logs</span>
@@ -2448,15 +2591,23 @@ function App() {
                   <button
                     onClick={() => setActiveTab('leaves')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'leaves' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'leaves' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span>Leave Requests</span>
                   </button>
                   <button
+                    onClick={() => setActiveTab('payroll')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'payroll' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span>Payroll System</span>
+                  </button>
+                  <button
                     onClick={() => setActiveTab('departments')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'departments' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'departments' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span>Departments</span>
@@ -2464,7 +2615,7 @@ function App() {
                   <button
                     onClick={() => setActiveTab('designations')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'designations' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'designations' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span>Designations</span>
@@ -2473,68 +2624,21 @@ function App() {
               )}
             </div>
 
-            {/* 3. Production Accordion Group */}
+            {/* 3. SUPPLY CHAIN Accordion Group */}
             <div className="space-y-1">
               <button
-                onClick={() => setProdOpen(!prodOpen)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-550 hover:text-zinc-350 cursor-pointer"
+                onClick={() => setActiveAccordionGroup(activeAccordionGroup === 'supply_chain' ? null : 'supply_chain')}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-400 hover:text-white cursor-pointer transition-colors"
               >
-                <span>🏭 Production</span>
-                <span className={`transition-transform duration-200 text-[8px] ${prodOpen ? 'rotate-90' : ''}`}>▶</span>
+                <span>📦 Supply Chain</span>
+                <span className={`transition-transform duration-200 text-[8px] ${activeAccordionGroup === 'supply_chain' ? 'rotate-90' : ''}`}>▶</span>
               </button>
-              {prodOpen && (
-                <div className="pl-3 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                  <button
-                    onClick={() => setActiveTab('production')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'production' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
-                    }`}
-                  >
-                    <span>Production Orders</span>
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('lines')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'lines' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
-                    }`}
-                  >
-                    <span>Production Lines</span>
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('defects')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'defects' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
-                    }`}
-                  >
-                    <span>Defect Tracking</span>
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('machines')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'machines' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
-                    }`}
-                  >
-                    <span>Machine Management</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* 4. Inventory Accordion Group */}
-            <div className="space-y-1">
-              <button
-                onClick={() => setInvOpen(!invOpen)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-550 hover:text-zinc-350 cursor-pointer"
-              >
-                <span>📦 Inventory</span>
-                <span className={`transition-transform duration-200 text-[8px] ${invOpen ? 'rotate-90' : ''}`}>▶</span>
-              </button>
-              {invOpen && (
+              {activeAccordionGroup === 'supply_chain' && (
                 <div className="pl-3 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   <button
                     onClick={() => setActiveTab('inventory')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'inventory' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'inventory' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span>Materials Registry</span>
@@ -2542,7 +2646,7 @@ function App() {
                   <button
                     onClick={() => setActiveTab('suppliers')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'suppliers' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'suppliers' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span>Suppliers Profile</span>
@@ -2550,7 +2654,7 @@ function App() {
                   <button
                     onClick={() => setActiveTab('purchases')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'purchases' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'purchases' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span>Purchase Orders</span>
@@ -2559,95 +2663,124 @@ function App() {
               )}
             </div>
 
-            {/* 5. Historical Reports & Analytics */}
+            {/* 4. SHOPFLOOR ASSETS Accordion Group */}
             <div className="space-y-1">
-              <span className="px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-550 block">📊 Analytics</span>
               <button
-                onClick={() => setActiveTab('reports')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                  activeTab === 'reports' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
-                }`}
+                onClick={() => setActiveAccordionGroup(activeAccordionGroup === 'shopfloor_assets' ? null : 'shopfloor_assets')}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-400 hover:text-white cursor-pointer transition-colors"
               >
-                <span>Historical Reports</span>
+                <span>⚙️ Shopfloor Assets</span>
+                <span className={`transition-transform duration-200 text-[8px] ${activeAccordionGroup === 'shopfloor_assets' ? 'rotate-90' : ''}`}>▶</span>
               </button>
-              <button
-                onClick={() => setActiveTab('diagnostics-analytics')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                  activeTab === 'diagnostics-analytics' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
-                }`}
-              >
-                <span>Diagnostics & Analytics</span>
-              </button>
+              {activeAccordionGroup === 'shopfloor_assets' && (
+                <div className="pl-3 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <button
+                    onClick={() => setActiveTab('production')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'production' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span>Production Orders</span>
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('lines')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'lines' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span>Production Lines</span>
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('defects')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'defects' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span>Defect Tracking</span>
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('machines')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'machines' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span>Machine Management</span>
+                  </button>
+                </div>
+              )}
             </div>
 
- 
-            {/* 6. ML Predictions */}
+            {/* 5. ML DIAGNOSTICS Accordion Group */}
             <div className="space-y-1">
               <button
-                onClick={() => setMlOpen(!mlOpen)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-550 hover:text-zinc-350 cursor-pointer"
+                onClick={() => setActiveAccordionGroup(activeAccordionGroup === 'ml_diagnostics' ? null : 'ml_diagnostics')}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-400 hover:text-white cursor-pointer transition-colors"
               >
-                <span>🧠 ML Predictions</span>
-                <span className={`transition-transform duration-200 text-[8px] ${mlOpen ? 'rotate-90' : ''}`}>▶</span>
+                <span>🧠 ML Diagnostics</span>
+                <span className={`transition-transform duration-200 text-[8px] ${activeAccordionGroup === 'ml_diagnostics' ? 'rotate-90' : ''}`}>▶</span>
               </button>
-              {mlOpen && (
+              {activeAccordionGroup === 'ml_diagnostics' && (
                 <div className="pl-3 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   <button
                     onClick={() => setActiveTab('ml-productivity')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'ml-productivity' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'ml-productivity' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span>Productivity Prediction</span>
                   </button>
                   <button
+                    onClick={() => setActiveTab('diagnostics-analytics')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                      activeTab === 'diagnostics-analytics' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                    }`}
+                  >
+                    <span>Diagnostics & Analytics</span>
+                  </button>
+                  <button
                     onClick={() => setActiveTab('ml-demand')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'ml-demand' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'ml-demand' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span className="flex items-center gap-1.5">
                       <span>Demand Forecast</span>
-                      <span className="text-[8px] bg-violet-500/10 border border-violet-500/20 px-1 rounded text-violet-400">Soon</span>
+                      <span className="text-[8px] bg-amber-500/10 border border-amber-500/20 px-1 rounded text-amber-500 font-bold font-mono">SOON</span>
                     </span>
                   </button>
                   <button
                     onClick={() => setActiveTab('ml-defect')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'ml-defect' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'ml-defect' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span className="flex items-center gap-1.5">
                       <span>Defect Prediction</span>
-                      <span className="text-[8px] bg-violet-500/10 border border-violet-500/20 px-1 rounded text-violet-400">Soon</span>
+                      <span className="text-[8px] bg-amber-500/10 border border-amber-500/20 px-1 rounded text-amber-500 font-bold font-mono">SOON</span>
                     </span>
                   </button>
                   <button
                     onClick={() => setActiveTab('ml-attendance')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
-                      activeTab === 'ml-attendance' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                      activeTab === 'ml-attendance' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
                     }`}
                   >
                     <span className="flex items-center gap-1.5">
                       <span>Attendance Risk</span>
-                      <span className="text-[8px] bg-violet-500/10 border border-violet-500/20 px-1 rounded text-violet-400">Soon</span>
+                      <span className="text-[8px] bg-amber-500/10 border border-amber-500/20 px-1 rounded text-amber-500 font-bold font-mono">SOON</span>
                     </span>
                   </button>
                 </div>
               )}
             </div>
 
-
-
             {/* 6. AI Center Panel */}
-            <div className="space-y-1">
-              <span className="px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-zinc-550 block">🤖 AI Center</span>
+            <div className="pt-2 seam-line">
               <button
                 onClick={() => setIsAIChatOpen(true)}
-                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left text-xs font-medium text-emerald-400 hover:text-emerald-350 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left text-xs font-semibold text-amber-400 hover:text-amber-350 hover:bg-amber-500/10 transition-colors cursor-pointer"
               >
-                <span>Ask GarmentOS AI</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse ml-auto"></span>
+                <span>🤖 Ask GarmentOS AI</span>
               </button>
             </div>
           </nav>
@@ -3051,294 +3184,152 @@ function App() {
           <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
             {userRole === 'manager' && (
               <div className="space-y-6">
-                <div className="bg-gradient-to-r from-violet-900/20 via-zinc-900/40 to-zinc-950 p-6 rounded-2xl border-l-4 border-violet-500 shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                  <div className="space-y-1.5 flex-1">
-                    <h2 className="text-xl font-bold text-white m-0">Good Morning, Vish 👋</h2>
-                    <p className="text-xs text-zinc-400 leading-relaxed m-0">
-                      Factory efficiency is holding steady at <span className="text-emerald-450 font-bold">{liveEfficiency}%</span>. We have <span className="text-amber-500 font-bold">{liveLowStock} critical materials</span> requiring restocking, and <span className="text-violet-400 font-bold">5 pending worker leaves</span>.
-                    </p>
-                    
-                    {/* Sliding Announcements Carousel */}
-                    <div className="pt-2.5 flex items-center gap-2 text-[10px] text-zinc-500 border-t border-zinc-850 mt-2">
-                      <span className="text-violet-400 font-bold uppercase tracking-wider bg-violet-500/10 px-2 py-0.5 rounded">📢 Update</span>
-                      <span key={announcementIdx} className="font-medium text-zinc-300 animate-slogan-fade">
-                        {announcements[announcementIdx]}
+                
+                {/* Needs Attention inline chips strip */}
+                <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-xl shadow-md flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] bg-amber-500/10 border border-amber-500/20 text-amber-500 font-bold px-2 py-1 rounded font-mono uppercase tracking-wider">⚠️ Needs Attention</span>
+                    <span className="text-xs text-zinc-400">
+                      Standard operations check complete:
+                    </span>
+                    <span className="text-xs bg-zinc-950 px-2 py-1 rounded text-zinc-300 font-mono">
+                      📉 {liveLowStock} critical stock items low
+                    </span>
+                    <span className="text-xs bg-zinc-950 px-2 py-1 rounded text-zinc-300 font-mono">
+                      📅 5 pending leaves
+                    </span>
+                  </div>
+
+                  {/* Quick Action Button */}
+                  <button
+                    onClick={() => setActiveTab('diagnostics-analytics')}
+                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-[10px] font-bold text-white rounded-lg shadow cursor-pointer transition-all active:scale-[0.98] uppercase tracking-wider"
+                  >
+                    View Analytics
+                  </button>
+                </div>
+
+                {/* Hero Dashboard Block (Efficiency Gauge Left + Secondary stats Right) */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+                  
+                  {/* Left Hero Card: Efficiency Gauge */}
+                  <div className="md:col-span-5 bg-gradient-to-br from-zinc-900 via-zinc-950 to-zinc-900 border border-zinc-800 p-6 rounded-2xl shadow-xl flex flex-col justify-between h-[180px]">
+                    <div className="flex justify-between items-start">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 font-mono">Factory Efficiency</span>
+                      <span className="text-[10px] text-emerald-450 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-full font-mono">↑ 3.2% Target Achieved</span>
+                    </div>
+                    <div className="my-1.5 flex items-baseline gap-2">
+                      <span className="text-6xl font-bold tracking-tight text-white font-heading">{liveEfficiency}%</span>
+                      <span className="text-xs text-zinc-500 block">Average Output</span>
+                    </div>
+                    <div className="seam-line pt-3 flex justify-between items-center text-xs">
+                      <span className="text-zinc-500">Live Telemetry Status</span>
+                      <span className="text-emerald-400 font-mono font-bold flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Running Stable
                       </span>
                     </div>
                   </div>
 
-                  {/* Quick Actions Hub */}
-                  <div className="flex flex-wrap gap-2 shrink-0">
-                    <button
-                      onClick={() => {
-                        setFormData(initialFormState)
-                        setSelectedWorkerId(null)
-                        setSubmitError(null)
-                        setIsAddModalOpen(true)
-                        setActiveTab('workers')
-                      }}
-                      className="px-3 py-2 bg-violet-600 hover:bg-violet-500 text-[10px] font-bold text-white rounded-lg shadow cursor-pointer transition-all active:scale-[0.98]"
-                    >
-                      + New Worker
-                    </button>
-                    <button
-                      onClick={() => {
-                        setPoForm({
-                          supplier_id: '',
-                          expected_date: '',
-                          remarks: '',
-                          items: []
-                        })
-                        setSelectedPOId(null)
-                        setPurchaseSubmitError(null)
-                        setIsAddPOOpen(true)
-                        setActiveTab('purchases')
-                      }}
-                      className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-zinc-200 rounded-lg shadow cursor-pointer transition-all active:scale-[0.98]"
-                    >
-                      + New Purchase
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('leaves')}
-                      className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-zinc-200 rounded-lg shadow cursor-pointer transition-all active:scale-[0.98]"
-                    >
-                      Approve Leave
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('reports')}
-                      className="px-3 py-2 bg-gradient-to-tr from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-[10px] font-bold text-white rounded-lg shadow cursor-pointer transition-all active:scale-[0.98]"
-                    >
-                      Generate Report
-                    </button>
+                  {/* Right Compact Row of Stats */}
+                  <div className="md:col-span-7 grid grid-cols-3 gap-4 h-[180px]">
+                    
+                    {/* Active Workers */}
+                    <div className="bg-zinc-900/50 hover:bg-zinc-900 border border-zinc-850 p-5 rounded-2xl flex flex-col justify-between transition-colors shadow">
+                      <div>
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500 block font-mono">Present Staff</span>
+                        <span className="text-3xl font-bold text-white tracking-tight mt-2 block font-mono">{livePresent}</span>
+                      </div>
+                      <span className="text-[9px] text-zinc-500">Out of {liveWorkers} active</span>
+                    </div>
+
+                    {/* Low Stock count */}
+                    <div className="bg-zinc-900/50 hover:bg-zinc-900 border border-zinc-850 p-5 rounded-2xl flex flex-col justify-between transition-colors shadow">
+                      <div>
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500 block font-mono">Low Stock</span>
+                        <span className="text-3xl font-bold text-amber-500 tracking-tight mt-2 block font-mono">{liveLowStock}</span>
+                      </div>
+                      <span className="text-[9px] text-zinc-500">Requires reorder</span>
+                    </div>
+
+                    {/* Pending Leaves */}
+                    <div className="bg-zinc-900/50 hover:bg-zinc-900 border border-zinc-850 p-5 rounded-2xl flex flex-col justify-between transition-colors shadow">
+                      <div>
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500 block font-mono">Pending Leaves</span>
+                        <span className="text-3xl font-bold text-blue-400 tracking-tight mt-2 block font-mono">5</span>
+                      </div>
+                      <span className="text-[9px] text-zinc-500">Requires action</span>
+                    </div>
+
                   </div>
+
                 </div>
 
-                {/* Manager Top KPI Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                  {/* Total Workers */}
-                  <div className="bg-zinc-900/50 hover:bg-zinc-900 transition-colors shadow-lg p-5 rounded-2xl flex flex-col justify-between h-32 relative overflow-hidden group">
-                    <div className="flex justify-between items-start">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Workers</span>
-                      <span className="text-[10px] text-emerald-450 font-bold flex items-center gap-0.5 bg-emerald-500/10 px-2 py-0.5 rounded-full">↑ 4.8%</span>
-                    </div>
-                    <div className="my-2">
-                      <span className="text-3xl font-bold text-white tracking-tight">{liveWorkers}</span>
-                      <span className="text-[9px] text-zinc-500 block mt-0.5">+15 hired this month</span>
-                    </div>
-                    <button onClick={() => setActiveTab('workers')} className="text-[10px] text-violet-400 hover:text-violet-300 font-semibold cursor-pointer text-left block">
-                      View Details →
-                    </button>
-                  </div>
-
-                  {/* Attendance */}
-                  <div className="bg-zinc-900/50 hover:bg-zinc-900 transition-colors shadow-lg p-5 rounded-2xl flex flex-col justify-between h-32 relative overflow-hidden group">
-                    <div className="flex justify-between items-start">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Attendance Today</span>
-                      <span className="text-[10px] text-emerald-450 font-bold flex items-center gap-0.5 bg-emerald-500/10 px-2 py-0.5 rounded-full">94.8%</span>
-                    </div>
-                    <div className="my-2">
-                      <span className="text-3xl font-bold text-white tracking-tight">{livePresent}</span>
-                      <span className="text-[9px] text-zinc-500 block mt-0.5">Present on floor</span>
-                    </div>
-                    <button onClick={() => setActiveTab('attendance')} className="text-[10px] text-violet-400 hover:text-violet-300 font-semibold cursor-pointer text-left block">
-                      View Logs →
-                    </button>
-                  </div>
-
-                  {/* Low Stock Items */}
-                  <div className="bg-zinc-900/50 hover:bg-zinc-900 transition-colors shadow-lg p-5 rounded-2xl flex flex-col justify-between h-32 relative overflow-hidden group">
-                    <div className="flex justify-between items-start">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Low Stock Items</span>
-                      <span className="text-[10px] text-rose-450 font-bold flex items-center gap-0.5 bg-rose-500/10 px-2 py-0.5 rounded-full">Alert</span>
-                    </div>
-                    <div className="my-2">
-                      <span className="text-3xl font-bold text-amber-500 tracking-tight">{liveLowStock}</span>
-                      <span className="text-[9px] text-zinc-500 block mt-0.5">Needs reorder warning</span>
-                    </div>
-                    <button onClick={() => setActiveTab('inventory')} className="text-[10px] text-violet-400 hover:text-violet-300 font-semibold cursor-pointer text-left block">
-                      Reorder Now →
-                    </button>
-                  </div>
-
-                  {/* Production Efficiency */}
-                  <div className="bg-zinc-900/50 hover:bg-zinc-900 transition-colors shadow-lg p-5 rounded-2xl flex flex-col justify-between h-32 relative overflow-hidden group">
-                    <div className="flex justify-between items-start">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">Efficiency</span>
-                      <span className="text-[10px] text-emerald-450 font-bold flex items-center gap-0.5 bg-emerald-500/10 px-2 py-0.5 rounded-full">↑ 3.2%</span>
-                    </div>
-                    <div className="my-2">
-                      <span className="text-3xl font-bold text-violet-400 tracking-tight">{liveEfficiency}%</span>
-                      <span className="text-[9px] text-zinc-500 block mt-0.5">Average output rate</span>
-                    </div>
-                    <button onClick={() => setActiveTab('production')} className="text-[10px] text-violet-400 hover:text-violet-300 font-semibold cursor-pointer text-left block">
-                      View Progress →
-                    </button>
-                  </div>
-                </div>
+                <div className="seam-line pt-2"></div>
 
                 {/* Manager Dashboard Graphics Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {/* Units YTD Line Trend chart */}
-                  <div className="bg-zinc-900/40 shadow-lg p-5 rounded-2xl space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+                  
+                  {/* Units YTD Line Trend chart - Span 5 */}
+                  <div className="md:col-span-5 bg-zinc-900/40 border border-zinc-850 p-5 rounded-2xl space-y-4">
                     <div className="space-y-1">
-                      <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Units YTD Overview</h3>
+                      <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0 font-mono">Units YTD Overview</h3>
                       <div className="flex items-baseline gap-2">
-                        <span className="text-lg font-bold text-white">510,495</span>
+                        <span className="text-xl font-bold text-white font-mono">510,495</span>
                         <span className="text-[9px] text-zinc-500">Target: 600,000 (85% Achieved)</span>
                       </div>
                     </div>
                     {/* SVG Line chart representing production achievement vs target */}
-                    <div className="h-44 flex items-end justify-center relative">
+                    <div className="h-36 flex items-end justify-center relative">
                       <svg className="w-full h-full" viewBox="0 0 300 150">
-                        {/* Target Line - Violet */}
-                        <path d="M10,120 Q50,110 90,80 T170,50 T250,30 T290,20" fill="none" stroke="#8b5cf6" strokeWidth="3" />
-                        {/* Achievement Line - Blue */}
-                        <path d="M10,130 Q50,125 90,95 T170,70 T250,55 T290,45" fill="none" stroke="#3b82f6" strokeWidth="3" />
+                        {/* Target Line - Blue */}
+                        <path d="M10,120 Q50,110 90,80 T170,50 T250,30 T290,20" fill="none" stroke="#2563eb" strokeWidth="2.5" />
+                        {/* Achievement Line - Amber */}
+                        <path d="M10,130 Q50,125 90,95 T170,70 T250,55 T290,45" fill="none" stroke="#f59e0b" strokeWidth="2.5" />
                       </svg>
-                      <div className="absolute bottom-2 left-2 flex gap-4 text-[9px] text-zinc-500">
-                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-violet-500 block"></span>Target</span>
-                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-blue-500 block"></span>Achievement</span>
+                      <div className="absolute bottom-2 left-2 flex gap-4 text-[9px] text-zinc-500 font-mono">
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-blue-600 block"></span>Target</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-amber-500 block"></span>Achievement</span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Realtime Department Info list */}
-                  <div className="bg-zinc-900/40 shadow-lg p-5 rounded-2xl space-y-4">
+                  {/* Realtime Department Info list - Span 7 */}
+                  <div className="md:col-span-7 bg-zinc-900/40 border border-zinc-850 p-5 rounded-2xl space-y-4">
                     <div className="flex justify-between items-center">
-                      <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Realtime Department Overview</h3>
+                      <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0 font-mono">Realtime Department Overview</h3>
                       <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded font-mono font-bold">+5% load</span>
                     </div>
                     <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div className="bg-zinc-950 p-2.5 rounded-xl">
-                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Cutting Dept</span>
-                        <span className="font-semibold text-white mt-1 block">Active: 150 • Idle: 12</span>
+                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
+                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-mono">Cutting Dept</span>
+                        <span className="font-semibold text-white mt-1 block font-mono">Active: 150 • Idle: 12</span>
                       </div>
-                      <div className="bg-zinc-950 p-2.5 rounded-xl">
-                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Sewing Dept</span>
-                        <span className="font-semibold text-white mt-1 block">Active: 420 • Idle: 15</span>
+                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
+                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-mono">Sewing Dept</span>
+                        <span className="font-semibold text-white mt-1 block font-mono">Active: 420 • Idle: 15</span>
                       </div>
-                      <div className="bg-zinc-950 p-2.5 rounded-xl">
-                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Quality Checking</span>
-                        <span className="font-semibold text-white mt-1 block">Active: 85 • Idle: 2</span>
+                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
+                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-mono">Quality Checking</span>
+                        <span className="font-semibold text-white mt-1 block font-mono">Active: 85 • Idle: 2</span>
                       </div>
-                      <div className="bg-zinc-950 p-2.5 rounded-xl">
-                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider">Finishing Dept</span>
-                        <span className="font-semibold text-white mt-1 block">Active: 110 • Idle: 6</span>
+                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
+                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-mono">Finishing Dept</span>
+                        <span className="font-semibold text-white mt-1 block font-mono">Active: 110 • Idle: 6</span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Machine performance Vertical Bar Chart */}
-                  <div className="bg-zinc-900/40 shadow-lg p-5 rounded-2xl space-y-4">
-                    <div className="flex justify-between items-center">
-                      <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Machine Performance</h3>
-                      <span className="text-[10px] bg-zinc-950 px-2 py-0.5 rounded text-zinc-500">Daily Average</span>
-                    </div>
-                    {/* SVG Bar chart */}
-                    <div className="h-44 flex items-end justify-between px-4">
-                      <div className="flex flex-col items-center gap-1.5 w-8">
-                        <div className="w-full bg-violet-600 rounded-t-lg h-28"></div>
-                        <span className="text-[9px] text-zinc-500">Cutting</span>
-                      </div>
-                      <div className="flex flex-col items-center gap-1.5 w-8">
-                        <div className="w-full bg-violet-600 rounded-t-lg h-36"></div>
-                        <span className="text-[9px] text-zinc-500">Sewing</span>
-                      </div>
-                      <div className="flex flex-col items-center gap-1.5 w-8">
-                        <div className="w-full bg-violet-600 rounded-t-lg h-32"></div>
-                        <span className="text-[9px] text-zinc-500">Washing</span>
-                      </div>
-                      <div className="flex flex-col items-center gap-1.5 w-8">
-                        <div className="w-full bg-violet-600 rounded-t-lg h-24"></div>
-                        <span className="text-[9px] text-zinc-500">Finishing</span>
-                      </div>
-                    </div>
-                  </div>
                 </div>
 
-                {/* Additional graphics row (downtimes, security incidents, defect donut stats) */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {/* Production Downtime horizontal bars */}
-                  <div className="bg-zinc-900/40 shadow-lg p-5 rounded-2xl space-y-4">
-                    <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Production Downtime Reasons</h3>
-                    <div className="space-y-3 text-xs">
-                      <div className="space-y-1">
-                        <div className="flex justify-between">
-                          <span className="text-zinc-350">Machine Breakdowns</span>
-                          <span className="font-bold text-rose-450">36%</span>
-                        </div>
-                        <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
-                          <div className="bg-rose-500 h-full rounded-full animate-progress-fill" style={{ width: '36%' }}></div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex justify-between">
-                          <span className="text-zinc-350">Material Shortages</span>
-                          <span className="font-bold text-amber-500">18%</span>
-                        </div>
-                        <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
-                          <div className="bg-amber-500 h-full rounded-full animate-progress-fill" style={{ width: '18%' }}></div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex justify-between">
-                          <span className="text-zinc-350">Quality Inspection Issues</span>
-                          <span className="font-bold text-violet-400">24%</span>
-                        </div>
-                        <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
-                          <div className="bg-violet-500 h-full rounded-full animate-progress-fill" style={{ width: '24%' }}></div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex justify-between">
-                          <span className="text-zinc-350">Labor Shortages</span>
-                          <span className="font-bold text-blue-400">12%</span>
-                        </div>
-                        <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
-                          <div className="bg-blue-500 h-full rounded-full animate-progress-fill" style={{ width: '12%' }}></div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* July Security Incidents Log */}
-                  <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl space-y-3 col-span-2">
-                    <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0">Recent Factory Security / Incident Log</h3>
-                    <div className="overflow-x-auto text-[11px] text-zinc-400">
-                      <table className="w-full text-left">
-                        <thead className="bg-zinc-950 text-zinc-500 font-bold uppercase border-b border-zinc-800">
-                          <tr>
-                            <th className="px-4 py-2">Incident Name</th>
-                            <th className="px-4 py-2">Date</th>
-                            <th className="px-4 py-2">Time</th>
-                            <th className="px-4 py-2">Section</th>
-                            <th className="px-4 py-2">Severity</th>
-                            <th className="px-4 py-2">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-850 bg-zinc-950/20">
-                          {managerDashboardData.incidents?.map((inc: any, idx: number) => (
-                            <tr key={idx} className="hover:bg-zinc-850/10">
-                              <td className="px-4 py-2.5 font-semibold text-white">{inc.incident}</td>
-                              <td className="px-4 py-2.5">{inc.date}</td>
-                              <td className="px-4 py-2.5 font-mono">{inc.time}</td>
-                              <td className="px-4 py-2.5">{inc.section}</td>
-                              <td className="px-4 py-2.5">
-                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                                  inc.severity === 'High' ? 'bg-rose-500/10 text-rose-450' : 'bg-zinc-800 text-zinc-450'
-                                }`}>{inc.severity}</span>
-                              </td>
-                              <td className="px-4 py-2.5 font-semibold uppercase text-violet-400">{inc.status}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                {/* Additional graphics row (empty state collapse) */}
+                <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl text-center flex flex-col items-center justify-center min-h-[140px]">
+                  <span className="text-lg">📋</span>
+                  <h4 className="text-xs font-bold text-zinc-350 uppercase tracking-wider mt-2 font-mono">Operations Log Stable</h4>
+                  <p className="text-[10px] text-zinc-500 max-w-sm mt-1 leading-relaxed">
+                    Security systems check complete. 0 critical anomalies logged in the last 24 hours.
+                  </p>
                 </div>
+
               </div>
             )}
 
@@ -4552,7 +4543,8 @@ function App() {
                       start_date: new Date().toISOString().split('T')[0],
                       end_date: new Date().toISOString().split('T')[0],
                       reason: '',
-                      attachment: ''
+                      attachment: '',
+                      request_source: 'Email'
                     })
                     setLeaveSubmitError(null)
                     setIsApplyLeaveOpen(true)
@@ -4692,6 +4684,370 @@ function App() {
                 </table>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Payroll Tab View */}
+        {activeTab === 'payroll' && (
+          <div className="flex-1 p-8 space-y-6 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+            {/* Error Alert */}
+            {payrollError && (
+              <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-start gap-3 text-rose-400 text-sm">
+                <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <div>
+                  <span className="font-semibold block">Error Fetching Payroll Records</span>
+                  <span>{payrollError}</span>
+                  <button onClick={fetchPayrolls} className="underline block mt-2 text-rose-300 hover:text-white transition-colors">
+                    Try Reconnecting
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Quick Metrics */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Total Basic Salary</span>
+                  <span className="text-2xl font-bold text-white tracking-tight font-mono">
+                    ${payrollList.reduce((acc, p) => acc + (parseFloat(p.basic) || 0), 0).toFixed(2)}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-violet-500/10 text-violet-400 border border-violet-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                </div>
+              </div>
+
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">EPF/ETF Contributions</span>
+                  <span className="text-2xl font-bold text-white tracking-tight font-mono">
+                    ${payrollList.reduce((acc, p) => acc + (parseFloat(p.epf_employer) || 0) + (parseFloat(p.etf) || 0), 0).toFixed(2)}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z" /></svg>
+                </div>
+              </div>
+
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Total Net Payable</span>
+                  <span className="text-2xl font-bold text-emerald-400 tracking-tight font-mono">
+                    ${payrollList.reduce((acc, p) => acc + (parseFloat(p.net) || 0), 0).toFixed(2)}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                </div>
+              </div>
+
+              <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl flex items-center justify-between relative overflow-hidden group">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block">Payroll Records</span>
+                  <span className="text-2xl font-bold text-white tracking-tight">{payrollList.length}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/10">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter and Action Header */}
+            <div className="bg-zinc-900/50 border border-zinc-850 p-4 rounded-2xl flex flex-wrap gap-4 items-center justify-between">
+              <div className="flex items-center gap-3 flex-wrap">
+                <div>
+                  <input
+                    type="month"
+                    value={payrollMonthFilter}
+                    onChange={(e) => setPayrollMonthFilter(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-violet-500"
+                  />
+                </div>
+                <div>
+                  <select
+                    value={payrollStatusFilter}
+                    onChange={(e) => setPayrollStatusFilter(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-violet-500"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="draft">Draft / Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="paid">Paid / Disbursed</option>
+                  </select>
+                </div>
+                {(payrollMonthFilter || payrollStatusFilter) && (
+                  <button
+                    onClick={() => {
+                      setPayrollMonthFilter('')
+                      setPayrollStatusFilter('')
+                    }}
+                    className="text-xs text-zinc-400 hover:text-white underline cursor-pointer"
+                  >
+                    Clear Filters
+                  </button>
+                )}
+              </div>
+
+              {(userRole === 'manager' || userRole === 'hr_officer') && (
+                <button
+                  onClick={() => {
+                    setPayrollForm({
+                      worker_id: workers[0]?.worker_id?.toString() || '',
+                      month: new Date().toISOString().substring(0, 7),
+                      basic: workers[0]?.salary?.toString() || '0.00',
+                      incentive: '0.00',
+                      overtime_pay: '0.00',
+                      status: 'draft'
+                    })
+                    setPayrollSubmitError(null)
+                    setIsAddPayrollOpen(true)
+                  }}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white rounded-lg shadow-lg cursor-pointer transition-all active:scale-[0.98]"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                  Generate Payroll Slip
+                </button>
+              )}
+            </div>
+
+            {/* Payroll Data Table */}
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs text-zinc-400">
+                  <thead className="bg-zinc-950 text-[10px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                    <tr>
+                      <th className="px-6 py-4">Employee Details</th>
+                      <th className="px-6 py-4">Month</th>
+                      <th className="px-6 py-4">Basic Pay</th>
+                      <th className="px-6 py-4">OT Pay</th>
+                      <th className="px-6 py-4">Incentives</th>
+                      <th className="px-6 py-4 text-center">EPF (Emp/Empr) & ETF</th>
+                      <th className="px-6 py-4">Gross Salary</th>
+                      <th className="px-6 py-4">Net Salary</th>
+                      <th className="px-6 py-4">Status</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-850">
+                    {payrollLoading ? (
+                      <tr>
+                        <td colSpan={10} className="px-6 py-12 text-center text-zinc-500">
+                          <div className="flex items-center justify-center gap-2">
+                            <div className="w-4 h-4 rounded-full border-2 border-t-transparent border-violet-500 animate-spin" />
+                            Loading payroll sheets...
+                          </div>
+                        </td>
+                      </tr>
+                    ) : payrollList.length === 0 ? (
+                      <tr>
+                        <td colSpan={10} className="px-6 py-12 text-center text-zinc-500">
+                          No payroll slips generated for this period.
+                        </td>
+                      </tr>
+                    ) : (
+                      payrollList.map((p) => (
+                        <tr key={p.id} className="hover:bg-zinc-850/20 transition-colors">
+                          <td className="px-6 py-4">
+                            <div className="font-semibold text-zinc-200">
+                              {p.worker?.first_name} {p.worker?.last_name}
+                            </div>
+                            <div className="text-[10px] text-zinc-500">
+                              {p.worker?.employee_no} • {p.worker?.designation}
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 font-mono font-medium text-zinc-300">{p.month}</td>
+                          <td className="px-6 py-4 font-mono text-zinc-300">${parseFloat(p.basic).toFixed(2)}</td>
+                          <td className="px-6 py-4 font-mono text-zinc-300">${parseFloat(p.overtime_pay).toFixed(2)}</td>
+                          <td className="px-6 py-4 font-mono text-zinc-300">${parseFloat(p.incentive).toFixed(2)}</td>
+                          <td className="px-6 py-4 text-center font-mono">
+                            <div className="text-[10px] text-zinc-400">
+                              EPF: ${parseFloat(p.epf_employee).toFixed(2)} / ${parseFloat(p.epf_employer).toFixed(2)}
+                            </div>
+                            <div className="text-[9px] text-zinc-500">
+                              ETF: ${parseFloat(p.etf).toFixed(2)}
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 font-mono font-semibold text-zinc-200">${parseFloat(p.gross).toFixed(2)}</td>
+                          <td className="px-6 py-4 font-mono font-bold text-emerald-400">${parseFloat(p.net).toFixed(2)}</td>
+                          <td className="px-6 py-4">
+                            <span className={`px-2 py-0.5 text-[9px] font-bold rounded-full uppercase ${
+                              p.status === 'paid' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
+                              p.status === 'approved' ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' :
+                              'bg-zinc-800 text-zinc-400 border border-zinc-700'
+                            }`}>
+                              {p.status}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              {p.status === 'draft' && (userRole === 'manager' || userRole === 'hr_officer') && (
+                                <button
+                                  onClick={() => handlePayrollStatusChange(p.id, 'approved')}
+                                  className="px-2 py-1 bg-zinc-800 hover:bg-zinc-750 text-[10px] font-semibold text-zinc-300 hover:text-white rounded border border-zinc-700 cursor-pointer"
+                                >
+                                  Approve
+                                </button>
+                              )}
+                              {p.status === 'approved' && (userRole === 'manager' || userRole === 'hr_officer') && (
+                                <button
+                                  onClick={() => handlePayrollStatusChange(p.id, 'paid')}
+                                  className="px-2 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-[10px] font-semibold text-emerald-400 rounded border border-emerald-500/20 cursor-pointer"
+                                >
+                                  Disburse / Pay
+                                </button>
+                              )}
+                              {(userRole === 'manager' || userRole === 'hr_officer') && (
+                                <button
+                                  onClick={() => handlePayrollDelete(p.id)}
+                                  className="p-1 text-zinc-500 hover:text-rose-400 transition-colors cursor-pointer"
+                                  title="Delete Record"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Generate Payroll Modal */}
+            {isAddPayrollOpen && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                  <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+                    <h2 className="text-lg font-bold text-white m-0">Generate Salary Sheet</h2>
+                    <button onClick={() => setIsAddPayrollOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                  </div>
+
+                  <form onSubmit={handlePayrollSubmit}>
+                    <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                      {payrollSubmitError && (
+                        <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-lg font-medium">
+                          {payrollSubmitError}
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Select Worker *</label>
+                        <select
+                          value={payrollForm.worker_id}
+                          onChange={(e) => {
+                            const wId = e.target.value
+                            const wObj = workers.find(w => w.worker_id.toString() === wId)
+                            setPayrollForm({
+                              ...payrollForm,
+                              worker_id: wId,
+                              basic: wObj ? wObj.salary.toString() : '0.00'
+                            })
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                          required
+                        >
+                          <option value="" disabled>-- Select Worker --</option>
+                          {workers.map(w => (
+                            <option key={w.worker_id} value={w.worker_id}>
+                              {w.first_name} {w.last_name} ({w.employee_no})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Month *</label>
+                          <input
+                            type="month"
+                            value={payrollForm.month}
+                            onChange={(e) => setPayrollForm({ ...payrollForm, month: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Basic Salary *</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={payrollForm.basic}
+                            onChange={(e) => setPayrollForm({ ...payrollForm, basic: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Overtime Pay (OT)</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={payrollForm.overtime_pay}
+                            onChange={(e) => setPayrollForm({ ...payrollForm, overtime_pay: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Incentives / Bonuses</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={payrollForm.incentive}
+                            onChange={(e) => setPayrollForm({ ...payrollForm, incentive: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Status</label>
+                        <select
+                          value={payrollForm.status}
+                          onChange={(e) => setPayrollForm({ ...payrollForm, status: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                        >
+                          <option value="draft">Draft / Pending</option>
+                          <option value="approved">Approved</option>
+                          <option value="paid">Paid</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-3 bg-zinc-900/30">
+                      <button
+                        type="button"
+                        onClick={() => setIsAddPayrollOpen(false)}
+                        className="px-4 py-2 border border-zinc-800 hover:bg-zinc-800 rounded-xl font-semibold text-sm text-zinc-300 transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={payrollSubmitting}
+                        className="px-5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 font-semibold text-sm text-white rounded-xl shadow-lg transition-all flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        {payrollSubmitting ? (
+                          <>
+                            <div className="w-3.5 h-3.5 border-2 border-t-transparent border-white rounded-full animate-spin" />
+                            Calculating...
+                          </>
+                        ) : 'Save Sheet'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -6365,10 +6721,12 @@ function App() {
                       onChange={(e) => {
                         const deptId = e.target.value;
                         const selectedDeptObj = departmentsList.find(d => d.department_id.toString() === deptId);
+                        const autoCode = generateEmployeeNo(deptId);
                         setFormData(prev => ({
                           ...prev,
                           department_id: deptId,
                           department: selectedDeptObj ? selectedDeptObj.department_name : '',
+                          employee_no: autoCode,
                           designation_id: '',
                           designation: ''
                         }));
@@ -7314,22 +7672,39 @@ function App() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {userRole !== 'worker' && (
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Select Employee *</label>
-                      <select
-                        value={leaveForm.worker_id}
-                        onChange={(e) => setLeaveForm({ ...leaveForm, worker_id: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
-                        required
-                      >
-                        <option value="" disabled>-- Select Employee --</option>
-                        {workers.map(w => (
-                          <option key={w.worker_id} value={w.worker_id}>
-                            {w.first_name} {w.last_name} ({w.employee_no})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Select Employee *</label>
+                        <select
+                          value={leaveForm.worker_id}
+                          onChange={(e) => setLeaveForm({ ...leaveForm, worker_id: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                          required
+                        >
+                          <option value="" disabled>-- Select Employee --</option>
+                          {workers.map(w => (
+                            <option key={w.worker_id} value={w.worker_id}>
+                              {w.first_name} {w.last_name} ({w.employee_no})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">Request Source / Channel *</label>
+                        <select
+                          value={leaveForm.request_source}
+                          onChange={(e) => setLeaveForm({ ...leaveForm, request_source: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 focus:outline-none focus:border-violet-500"
+                          required
+                        >
+                          <option value="Email">Email</option>
+                          <option value="Letter">Written Letter</option>
+                          <option value="Verbal">Verbal / Walk-in</option>
+                          <option value="Telephone">Telephone Call</option>
+                        </select>
+                      </div>
+                    </>
                   )}
 
                   <div>

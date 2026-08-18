@@ -29,15 +29,15 @@ def predict_productivity(
 ):
     try:
         raw_prediction = ProductivityPredictor.predict(data)
-        prediction = round(raw_prediction * 100, 2)
+        prediction = round(raw_prediction, 4)
 
-        if prediction >= 90:
+        if prediction >= 0.90:
             status_str = "Excellent"
             risk = "Low"
-        elif prediction >= 80:
+        elif prediction >= 0.80:
             status_str = "Good"
             risk = "Low"
-        elif prediction >= 70:
+        elif prediction >= 0.70:
             status_str = "Average"
             risk = "Medium"
         else:
@@ -99,15 +99,15 @@ def predict_productivity_realtime(
 
         # 2. Run model prediction
         raw_prediction = ProductivityPredictor.predict(data)
-        prediction = round(raw_prediction * 100, 2)
+        prediction = round(raw_prediction, 4)
 
-        if prediction >= 90:
+        if prediction >= 0.90:
             status_str = "Excellent"
             risk = "Low"
-        elif prediction >= 80:
+        elif prediction >= 0.80:
             status_str = "Good"
             risk = "Low"
-        elif prediction >= 70:
+        elif prediction >= 0.70:
             status_str = "Average"
             risk = "Medium"
         else:
@@ -218,9 +218,9 @@ def calculate_factors(data: ProductivityRequest):
 def generate_recommendations(data: ProductivityRequest, prediction: float):
     recommendations = []
 
-    if prediction >= 90:
+    if prediction >= 0.90:
         recommendations.append("Line efficiency exceeds target benchmark. Maintain line balance.")
-    elif prediction >= 80:
+    elif prediction >= 0.80:
         recommendations.append("Productivity within expected operational window.")
     else:
         recommendations.append("Immediate supervisor intervention recommended on Line balance.")
