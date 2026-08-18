@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
   predictProductivity,
+  predictRealtimeProductivity,
+  getLineTelemetry,
   getPredictions,
   savePrediction,
   updateActualProductivity,
@@ -29,12 +31,14 @@ export const ProductivityPrediction: React.FC<ProductivityPredictionProps> = ({
   userEmail,
 }) => {
   const [loading, setLoading] = useState(false);
+  const [realtimeLoading, setRealtimeLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [prediction, setPrediction] = useState<ProductivityResponse | null>(null);
   const [history, setHistory] = useState<PredictionHistoryItem[]>([]);
+  const [telemetryInfo, setTelemetryInfo] = useState<string | null>(null);
   const [currentInput, setCurrentInput] = useState<ProductivityRequest>({
-    quarter: 'Quarter 1',
+    quarter: 'Quarter1',
     department: 'Sewing',
     day: 'Monday',
     team: 1,
@@ -75,6 +79,7 @@ export const ProductivityPrediction: React.FC<ProductivityPredictionProps> = ({
   const handlePredict = async (data: ProductivityRequest) => {
     setLoading(true);
     setSaved(false);
+    setTelemetryInfo(null);
     setCurrentInput(data);
     try {
       const res = await predictProductivity(data);
@@ -84,6 +89,28 @@ export const ProductivityPrediction: React.FC<ProductivityPredictionProps> = ({
       alert('Could not run prediction. Please verify your backend server is active.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRunRealtimeSync = async () => {
+    setRealtimeLoading(true);
+    setSaved(false);
+    const selectedLineId = Number(currentInput.team) || 1;
+    try {
+      // 1. Fetch telemetry
+      const telemetryRes = await getLineTelemetry(selectedLineId);
+      setCurrentInput(telemetryRes.telemetry);
+      setTelemetryInfo(`Live sync active for ${telemetryRes.metadata.line_name} (${telemetryRes.metadata.active_workers_present} workers present)`);
+
+      // 2. Predict realtime
+      const res = await predictRealtimeProductivity(selectedLineId);
+      setPrediction(res);
+      await loadHistory();
+    } catch (err) {
+      console.error('Error running realtime sync prediction:', err);
+      alert('Real-time sync failed. Please verify FastAPI backend connection.');
+    } finally {
+      setRealtimeLoading(false);
     }
   };
 
@@ -127,10 +154,29 @@ export const ProductivityPrediction: React.FC<ProductivityPredictionProps> = ({
             <span>🧠</span> ML Productivity Diagnostics
           </h2>
           <p className="text-xs text-zinc-400">
-            Simulate assembly line parameters and predict efficiency outputs using pre-trained XGBoost regression.
+            Real-Time Telemetry & Assembly Line XGBoost Regression Diagnostics.
           </p>
         </div>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleRunRealtimeSync}
+            disabled={realtimeLoading}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-medium text-xs shadow-lg transition flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+          >
+            <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+            {realtimeLoading ? 'Syncing Live Telemetry...' : '⚡ Run Real-Time Line Sync'}
+          </button>
+        </div>
       </div>
+
+      {telemetryInfo && (
+        <div className="bg-emerald-950/40 border border-emerald-800/60 rounded-xl px-4 py-2 text-xs text-emerald-400 flex items-center justify-between">
+          <span className="flex items-center gap-2">
+            <span>📡</span> {telemetryInfo}
+          </span>
+          <span className="text-[10px] bg-emerald-900/60 text-emerald-300 px-2 py-0.5 rounded font-mono">LIVE ERP DATA</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Side: Input Form and AI Assistant */}
@@ -179,7 +225,7 @@ export const ProductivityPrediction: React.FC<ProductivityPredictionProps> = ({
               <div className="w-12 h-12 bg-zinc-850 rounded-full flex items-center justify-center text-xl mb-3 border border-zinc-800">📊</div>
               <h4 className="text-xs font-bold text-zinc-350">Diagnostic Console Idle</h4>
               <p className="text-[11px] text-zinc-500 max-w-sm mt-1">
-                Configure assembly line factors on the left and click **Predict Productivity** to load ML score card.
+                Click **⚡ Run Real-Time Line Sync** or configure assembly line factors on the left to run ML diagnostic score card.
               </p>
             </div>
           )}

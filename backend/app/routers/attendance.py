@@ -16,7 +16,7 @@ attendance_viewers = RoleChecker(["manager", "hr_officer", "supervisor", "store_
 attendance_editors = RoleChecker(["manager", "hr_officer", "supervisor"])
 
 @router.post("/", response_model=AttendanceResponse, status_code=status.HTTP_201_CREATED)
-def create_new_attendance(
+async def create_new_attendance(
     attendance: AttendanceCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(attendance_editors)
@@ -32,7 +32,49 @@ def create_new_attendance(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Attendance record already exists for this worker on {attendance.date}"
         )
-    return crud_attendance.create_attendance(db=db, attendance=attendance)
+    res = crud_attendance.create_attendance(db=db, attendance=attendance)
+    
+    # Broadcast event
+    from app.routers.websocket import manager as ws_manager
+    try:
+        await ws_manager.broadcast({
+            "event": "ATTENDANCE_LOGGED",
+            "data": {
+                "id": str(res.id),
+                "worker_id": res.worker_id,
+                "status": res.status,
+                "date": str(res.date)
+            }
+        })
+    except Exception:
+        pass
+        
+    return res
+
+@router.post("/bulk", response_model=List[AttendanceResponse], status_code=status.HTTP_201_CREATED)
+async def create_bulk_attendance_records(
+    records: List[AttendanceCreate],
+    db: Session = Depends(get_db),
+    current_user: User = Depends(attendance_editors)
+):
+    res_list = crud_attendance.create_bulk_attendance(db=db, records=records)
+    
+    # Broadcast event
+    from app.routers.websocket import manager as ws_manager
+    try:
+        await ws_manager.broadcast({
+            "event": "BULK_ATTENDANCE_LOGGED",
+            "data": {
+                "count": len(res_list),
+                "date": str(res_list[0].date) if res_list else str(date.today())
+            }
+        })
+    except Exception:
+        pass
+        
+    return res_list
+
+
 
 @router.get("/", response_model=List[AttendanceResponse])
 def read_attendances(

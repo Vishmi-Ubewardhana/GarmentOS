@@ -80,8 +80,28 @@ def delete_order(id: UUID, db: Session = Depends(get_db), current_user: User = D
 
 # --- Production Entries Router ---
 @router.post("/entries", response_model=ProductionEntryResponse, status_code=status.HTTP_201_CREATED)
-def create_entry(schema: ProductionEntryCreate, db: Session = Depends(get_db), current_user: User = Depends(manager_or_supervisor)):
-    return crud_production.create_production_entry(db, schema)
+async def create_entry(schema: ProductionEntryCreate, db: Session = Depends(get_db), current_user: User = Depends(manager_or_supervisor)):
+    res = crud_production.create_production_entry(db, schema)
+    
+    # WebSocket Broadcast
+    from app.routers.websocket import manager as ws_manager
+    try:
+        await ws_manager.broadcast({
+            "event": "PRODUCTION_ENTRY_CREATED",
+            "data": {
+                "id": str(res.id),
+                "production_line_id": res.production_line_id,
+                "completed": res.completed,
+                "target": res.target,
+                "efficiency": float(res.efficiency or 0.0),
+                "defect_qty": res.defect_qty
+            }
+        })
+    except Exception:
+        pass # Safeguard to make sure websocket errors don't crash main thread
+        
+    return res
+
 
 @router.get("/{id}/entries", response_model=List[ProductionEntryResponse])
 def get_entries(id: UUID, db: Session = Depends(get_db), current_user: User = Depends(all_staff)):

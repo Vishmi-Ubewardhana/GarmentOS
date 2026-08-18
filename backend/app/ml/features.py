@@ -1,6 +1,27 @@
 import pandas as pd
 from datetime import date
 
+def normalize_department(value: str) -> str:
+    value = value.strip().lower()
+
+    mapping = {
+        "sewing": "sweing",
+        "sweing": "sweing",
+        "finishing": "finishing",
+    }
+
+    return mapping.get(value, value)
+
+def normalize_quarter(value: str) -> str:
+    value = value.strip()
+
+    if value.lower().startswith("quarter"):
+        number = value.lower().replace("quarter", "").strip()
+
+        return f"Quarter{number}"
+
+    return value
+
 def engineer_features(df: pd.DataFrame, is_training: bool = False) -> pd.DataFrame:
     """
     Recreates the exact feature engineering used during training.

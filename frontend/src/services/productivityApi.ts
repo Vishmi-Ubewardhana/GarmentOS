@@ -3,6 +3,7 @@ import axios from 'axios';
 const BASE_URL = 'http://127.0.0.1:8000';
 
 export interface ProductivityRequest {
+  production_date?: string;
   quarter: string;
   department: string;
   day: string;
@@ -33,6 +34,18 @@ export interface ProductivityResponse {
   recommendations: string[];
 }
 
+export interface LineTelemetryResponse {
+  telemetry: ProductivityRequest;
+  metadata: {
+    line_id: number;
+    line_name: string;
+    total_assigned_workers: number;
+    active_workers_present: number;
+    downtime_events_count: number;
+    data_source: string;
+  };
+}
+
 export interface PredictionSaveRequest {
   team: string;
   department: string;
@@ -54,7 +67,17 @@ export interface PredictionHistoryItem {
 }
 
 export const predictProductivity = async (data: ProductivityRequest): Promise<ProductivityResponse> => {
-  const res = await axios.post<ProductivityResponse>(`${BASE_URL}/ml/predict`, data);
+  const res = await axios.post<ProductivityResponse>(`${BASE_URL}/ml/productivity/predict`, data);
+  return res.data;
+};
+
+export const predictRealtimeProductivity = async (lineId: number): Promise<ProductivityResponse> => {
+  const res = await axios.post<ProductivityResponse>(`${BASE_URL}/ml/productivity/predict-realtime/${lineId}`);
+  return res.data;
+};
+
+export const getLineTelemetry = async (lineId: number): Promise<LineTelemetryResponse> => {
+  const res = await axios.get<LineTelemetryResponse>(`${BASE_URL}/ml/productivity/line-telemetry/${lineId}`);
   return res.data;
 };
 

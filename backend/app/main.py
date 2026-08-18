@@ -9,8 +9,10 @@ from app.routers.attendance import router as attendance_router
 from app.routers.department import router as department_router
 from app.routers.designation import router as designation_router
 from app.routers.leave import router as leave_router
+from app.routers.payroll import router as payroll_router
 
 from app.routers.inventory import router as inventory_router
+
 from app.routers.supplier import router as supplier_router
 from app.routers.purchase import router as purchase_router
 
@@ -24,8 +26,11 @@ from app.routers.reports import router as reports_router
 
 from app.routers.ml import router as ml_router
 from app.routers.prediction import router as prediction_router
+from app.routers.analytics import router as analytics_router
+from app.routers.websocket import router as websocket_router
 
 from app.crud.user import seed_demo_users
+
 
 
 # ============================================================
@@ -111,6 +116,13 @@ app.include_router(
 )
 
 app.include_router(
+    payroll_router,
+    prefix="/payroll",
+    tags=["Payroll"]
+)
+
+
+app.include_router(
     inventory_router,
     prefix="/inventory",
     tags=["Inventory"]
@@ -185,6 +197,19 @@ app.include_router(
     prefix="/predictions",
     tags=["Predictions"]
 )
+
+app.include_router(
+    analytics_router,
+    prefix="/analytics",
+    tags=["Analytics"]
+)
+
+app.include_router(
+    websocket_router,
+    prefix="/ws",
+    tags=["WebSocket Live Feed"]
+)
+
 
 
 # ============================================================

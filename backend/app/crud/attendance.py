@@ -68,3 +68,25 @@ def get_attendance_by_date(db: Session, date_filter: date):
 
 def get_today_attendance(db: Session):
     return get_attendance_by_date(db, date.today())
+
+def create_bulk_attendance(db: Session, records: list[AttendanceCreate]):
+    created_records = []
+    for rec in records:
+        existing = db.query(Attendance).filter(
+            Attendance.worker_id == rec.worker_id,
+            Attendance.date == rec.date
+        ).first()
+        if existing:
+            update_data = rec.model_dump(exclude_unset=True)
+            for k, v in update_data.items():
+                setattr(existing, k, v)
+            created_records.append(existing)
+        else:
+            db_att = Attendance(**rec.model_dump())
+            db.add(db_att)
+            created_records.append(db_att)
+    db.commit()
+    for item in created_records:
+        db.refresh(item)
+    return created_records
+

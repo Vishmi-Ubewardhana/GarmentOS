@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 import { ProductivityPrediction } from './pages/ProductivityPrediction'
+import { AnalyticsDashboard } from './pages/AnalyticsDashboard'
 
 const API_BASE_URL = 'http://127.0.0.1:8000/workers'
 const AUTH_URL = 'http://127.0.0.1:8000/auth/login'
@@ -2569,7 +2570,16 @@ function App() {
               >
                 <span>Historical Reports</span>
               </button>
+              <button
+                onClick={() => setActiveTab('diagnostics-analytics')}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
+                  activeTab === 'diagnostics-analytics' ? 'bg-zinc-800 text-violet-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/30'
+                }`}
+              >
+                <span>Diagnostics & Analytics</span>
+              </button>
             </div>
+
  
             {/* 6. ML Predictions */}
             <div className="space-y-1">
@@ -3634,6 +3644,11 @@ function App() {
             userEmail={userEmail || 'manager@garmentos.com'}
           />
         )}
+
+        {activeTab === 'diagnostics-analytics' && (
+          <AnalyticsDashboard />
+        )}
+
 
         {(activeTab === 'ml-demand' || activeTab === 'ml-defect' || activeTab === 'ml-attendance') && (
           <div className="flex-1 p-8 flex flex-col items-center justify-center text-center max-w-lg mx-auto h-[60vh] space-y-4">
