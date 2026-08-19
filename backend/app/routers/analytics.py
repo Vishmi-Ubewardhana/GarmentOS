@@ -161,25 +161,27 @@ def get_analytics_comparison(
                 func.sum(ProductionEntry.completed).label("total_completed"),
                 func.sum(ProductionEntry.target).label("total_target"),
                 func.avg(ProductionEntry.efficiency).label("avg_efficiency"),
-                func.sum(ProductionEntry.defect_qty).label("total_defects")
+                func.sum(ProductionEntry.reworked + ProductionEntry.rejected).label("total_defects")
             ).join(
                 ProductionEntry, ProductionEntry.production_line_id == ProductionLine.id
             ).filter(
                 and_(ProductionEntry.date >= from_date, ProductionEntry.date <= to_date)
             ).group_by(ProductionLine.line_name).all()
         else:
-            # Group by department (using legacy department strings or relationships)
+            # Group by department by joining ProductionLine to Department
             results = db.query(
-                Worker.department.label("group_name"),
+                Department.department_name.label("group_name"),
                 func.sum(ProductionEntry.completed).label("total_completed"),
                 func.sum(ProductionEntry.target).label("total_target"),
                 func.avg(ProductionEntry.efficiency).label("avg_efficiency"),
-                func.sum(ProductionEntry.defect_qty).label("total_defects")
+                func.sum(ProductionEntry.reworked + ProductionEntry.rejected).label("total_defects")
             ).join(
-                Worker, Worker.worker_id == ProductionEntry.operator_id
+                ProductionLine, ProductionEntry.production_line_id == ProductionLine.id
+            ).join(
+                Department, ProductionLine.department_id == Department.department_id
             ).filter(
                 and_(ProductionEntry.date >= from_date, ProductionEntry.date <= to_date)
-            ).group_by(Worker.department).all()
+            ).group_by(Department.department_name).all()
 
         comparison_data = []
         for r in results:
@@ -214,7 +216,7 @@ def get_analytics_correlation(
         overtime_defects = db.query(
             ProductionLine.line_name.label("line_name"),
             ProductionEntry.date.label("date"),
-            func.sum(ProductionEntry.defect_qty).label("defects"),
+            func.sum(ProductionEntry.reworked + ProductionEntry.rejected).label("defects"),
             func.avg(ProductionEntry.efficiency).label("efficiency"),
             func.sum(Attendance.overtime_hours).label("total_overtime")
         ).select_from(ProductionEntry).join(
@@ -247,7 +249,7 @@ def get_analytics_correlation(
         try:
             fallback = db.query(
                 ProductionEntry.date.label("date"),
-                func.sum(ProductionEntry.defect_qty).label("defects"),
+                func.sum(ProductionEntry.reworked + ProductionEntry.rejected).label("defects"),
                 func.avg(ProductionEntry.efficiency).label("efficiency")
             ).filter(
                 and_(ProductionEntry.date >= from_date, ProductionEntry.date <= to_date)
@@ -288,7 +290,8 @@ def export_analytics_data(
             ProductionEntry.completed,
             ProductionEntry.target,
             ProductionEntry.efficiency,
-            ProductionEntry.defect_qty
+            ProductionEntry.reworked,
+            ProductionEntry.rejected
         ).filter(
             and_(ProductionEntry.date >= from_date, ProductionEntry.date <= to_date)
         ).all()
@@ -300,7 +303,7 @@ def export_analytics_data(
                 "Completed Qty": int(e.completed or 0),
                 "Target Qty": int(e.target or 0),
                 "Efficiency %": round(float(e.efficiency or 0.0), 2),
-                "Defects Qty": int(e.defect_qty or 0)
+                "Defects Qty": int((e.reworked or 0) + (e.rejected or 0))
             }
             for e in entries
         ])
