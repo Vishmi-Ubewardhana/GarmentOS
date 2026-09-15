@@ -81,19 +81,24 @@ class RealtimeAggregator:
             )
         ).order_by(ProductionEntry.created_at.desc()).first()
 
-        active_po = db.query(ProductionOrder).filter(
-            ProductionOrder.production_line_id == line_id,
-            ProductionOrder.status == "in_progress"
-        ).first()
+        active_po = None
+        if line and line.current_order_id:
+            active_po = db.query(ProductionOrder).filter(
+                and_(
+                    ProductionOrder.customer_order_id == line.current_order_id,
+                    ProductionOrder.status.in_(["In Progress", "in_progress"])
+                )
+            ).first()
 
         smv = 15.5
         targeted_productivity = 0.80
 
         if active_po and active_po.product:
-            smv = float(active_po.product.smv or 15.5)
-            targeted_productivity = float(active_po.target_efficiency or 0.80) / 100.0 if (active_po.target_efficiency and active_po.target_efficiency > 1) else float(active_po.target_efficiency or 0.80)
+            smv = float(getattr(active_po.product, "smv", 15.5) or 15.5)
+            target_eff = getattr(active_po, "target_efficiency", 0.80) or 0.80
+            targeted_productivity = float(target_eff) / 100.0 if float(target_eff) > 1.0 else float(target_eff)
         elif active_entry and active_entry.production_order and active_entry.production_order.product:
-            smv = float(active_entry.production_order.product.smv or 15.5)
+            smv = float(getattr(active_entry.production_order.product, "smv", 15.5) or 15.5)
 
         # 4. WIP (Work In Progress)
         entries_today = db.query(ProductionEntry).filter(

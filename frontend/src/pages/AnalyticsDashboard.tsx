@@ -3,12 +3,14 @@ import {
   getTrends,
   getComparisons,
   getCorrelations,
-  getExportUrl
+  getExportUrl,
+  getAttendanceHeatmap
 } from '../services/analyticsApi';
 import type {
   TrendItem,
   ComparisonItem,
-  CorrelationItem
+  CorrelationItem,
+  HeatmapItem
 } from '../services/analyticsApi';
 import { useLiveFeed } from '../hooks/useLiveFeed';
 import {
@@ -31,6 +33,7 @@ export const AnalyticsDashboard: React.FC = () => {
   const [trends, setTrends] = useState<TrendItem[]>([]);
   const [comparisons, setComparisons] = useState<ComparisonItem[]>([]);
   const [correlations, setCorrelations] = useState<CorrelationItem[]>([]);
+  const [heatmapData, setHeatmapData] = useState<HeatmapItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [groupBy, setGroupBy] = useState<'line' | 'department'>('line');
   const [fromDate, setFromDate] = useState('2026-08-01');
@@ -51,6 +54,9 @@ export const AnalyticsDashboard: React.FC = () => {
 
       const correlationData = await getCorrelations(fromDate, toDate);
       setCorrelations(correlationData.overtime_vs_defects);
+
+      const heatmap = await getAttendanceHeatmap(fromDate, toDate);
+      setHeatmapData(heatmap);
     } catch (err) {
       console.error('Error loading analytics:', err);
     } finally {
@@ -87,14 +93,7 @@ export const AnalyticsDashboard: React.FC = () => {
     }
   }, [events]);
 
-  // Heatmap Attendance Data (Mock Analytics standard for presentation)
-  const heatmapData = [
-    { dept: 'Sewing', Mon: 96, Tue: 97, Wed: 95, Thu: 98, Fri: 94 },
-    { dept: 'Cutting', Mon: 94, Tue: 95, Wed: 93, Thu: 92, Fri: 90 },
-    { dept: 'Finishing', Mon: 98, Tue: 98, Wed: 99, Thu: 97, Fri: 95 },
-    { dept: 'Packing', Mon: 92, Tue: 94, Wed: 95, Thu: 94, Fri: 91 },
-    { dept: 'Quality', Mon: 99, Tue: 100, Wed: 98, Thu: 99, Fri: 97 }
-  ];
+
 
   const getHeatmapColor = (val: number) => {
     if (val >= 98) return 'bg-emerald-500 text-emerald-950 font-bold';

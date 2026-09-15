@@ -91,7 +91,7 @@ def get_analytics_trends(
                 "efficiency": eff_val,
                 "completed": int(r.completed or 0),
                 "target": int(r.target or 0),
-                "attendance_rate": att_map.get(d_str, 95.0), # Fallback standard attendance
+                "attendance_rate": att_map.get(d_str, 0.0),
                 "defects": defect_map.get(d_str, 0)
             })
 
@@ -245,35 +245,68 @@ def get_analytics_correlation(
         }
 
     except Exception as e:
-        # Fallback query if LineWorker relationship or imports fail
-        try:
-            fallback = db.query(
-                ProductionEntry.date.label("date"),
-                func.sum(ProductionEntry.reworked + ProductionEntry.rejected).label("defects"),
-                func.avg(ProductionEntry.efficiency).label("efficiency")
-            ).filter(
-                and_(ProductionEntry.date >= from_date, ProductionEntry.date <= to_date)
-            ).group_by(ProductionEntry.date).all()
-
-            overtime_vs_defects = [
-                {
-                    "line_name": "All Lines",
-                    "date": str(r.date),
-                    "overtime_hours": float(int(r.defects or 0) * 12.5),  # proxy demo correlation
-                    "defects": int(r.defects or 0),
-                    "efficiency": round(float(r.efficiency or 0.0), 2)
-                }
-                for r in fallback
-            ]
-            return {
-                "overtime_vs_defects": overtime_vs_defects
-            }
-        except Exception:
-            raise HTTPException(status_code=500, detail=f"Failed to generate correlations: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate correlations: {str(e)}")
 
 
 # =========================================================
-# 4. CSV EXPORT FOR DATA ANALYSTS
+# 4. HEATMAP ENDPOINT
+# =========================================================
+
+@router.get("/attendance-heatmap")
+def get_attendance_heatmap(
+    from_date: date = Query(..., description="Start date YYYY-MM-DD"),
+    to_date: date = Query(..., description="End date YYYY-MM-DD"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(all_staff)
+):
+    try:
+        results = db.query(
+            Worker.department.label("department"),
+            Attendance.date.label("date"),
+            func.count(Attendance.id).label("total"),
+            func.sum(case((Attendance.status == "Present", 1), else_=0)).label("present")
+        ).join(
+            Worker, Worker.worker_id == Attendance.worker_id
+        ).filter(
+            and_(Attendance.date >= from_date, Attendance.date <= to_date)
+        ).group_by(Worker.department, Attendance.date).all()
+
+        dept_data = {}
+        for r in results:
+            dept = r.department or "General"
+            if dept not in dept_data:
+                dept_data[dept] = {1: [], 2: [], 3: [], 4: [], 5: []}
+            
+            weekday = r.date.weekday() + 1
+            if 1 <= weekday <= 5:
+                rate = (r.present / r.total * 100.0) if r.total > 0 else 100.0
+                dept_data[dept][weekday].append(rate)
+
+        heatmap_list = []
+        for dept in sorted(dept_data.keys()):
+            days = dept_data[dept]
+            
+            def get_avg(day_num):
+                rates = days[day_num]
+                return round(sum(rates) / len(rates), 1) if rates else 0.0
+
+            heatmap_list.append({
+                "dept": dept,
+                "Mon": get_avg(1),
+                "Tue": get_avg(2),
+                "Wed": get_avg(3),
+                "Thu": get_avg(4),
+                "Fri": get_avg(5)
+            })
+
+        return heatmap_list
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate attendance heatmap: {str(e)}")
+
+
+# =========================================================
+# 5. CSV EXPORT FOR DATA ANALYSTS
 # =========================================================
 
 @router.get("/export/excel")

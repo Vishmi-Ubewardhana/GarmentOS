@@ -58,6 +58,22 @@ export const getCorrelations = async (fromDate: string, toDate: string): Promise
   return res.data;
 };
 
+export interface HeatmapItem {
+  dept: string;
+  Mon: number;
+  Tue: number;
+  Wed: number;
+  Thu: number;
+  Fri: number;
+}
+
+export const getAttendanceHeatmap = async (fromDate: string, toDate: string): Promise<HeatmapItem[]> => {
+  const res = await axios.get<HeatmapItem[]>(`${BASE_URL}/analytics/attendance-heatmap`, {
+    params: { from_date: fromDate, to_date: toDate }
+  });
+  return res.data;
+};
+
 export const getExportUrl = (fromDate: string, toDate: string): string => {
   return `${BASE_URL}/analytics/export/excel?from_date=${fromDate}&to_date=${toDate}`;
 };

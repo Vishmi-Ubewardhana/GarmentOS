@@ -34,9 +34,6 @@ def get_manager_dashboard(db: Session = Depends(get_db), current_user: User = De
     present_today = db.query(Attendance).filter(
         and_(Attendance.date == today, Attendance.status == "Present")
     ).count()
-    if total_workers > 0 and present_today == 0:
-        # Fallback sample for demo if attendance hasn't been logged today
-        present_today = int(total_workers * 0.948)
     attendance_rate = round((present_today / total_workers * 100), 1) if total_workers > 0 else 0.0
 
     # 3. Low Stock Items
@@ -45,7 +42,7 @@ def get_manager_dashboard(db: Session = Depends(get_db), current_user: User = De
     ).count()
 
     # 4. Production Efficiency
-    avg_eff = db.query(func.avg(ProductionEntry.efficiency)).filter(ProductionEntry.date == today).scalar() or 92.0
+    avg_eff = db.query(func.avg(ProductionEntry.efficiency)).filter(ProductionEntry.date == today).scalar() or 0.0
     avg_eff = round(float(avg_eff), 1)
 
     # 5. Daily Production Trend (Last 12 days)
@@ -56,12 +53,6 @@ def get_manager_dashboard(db: Session = Depends(get_db), current_user: User = De
     production_trend = [
         {"date": str(t[0]), "qty": int(t[1])} for t in reversed(trend_entries)
     ]
-    # Seeding trend default if empty
-    if not production_trend:
-        production_trend = [
-            {"date": str(today - timedelta(days=i)), "qty": 400 + (i * 15) % 120}
-            for i in range(12, 0, -1)
-        ]
 
     # 6. Department Attendance
     dept_attendance = db.query(
@@ -69,7 +60,7 @@ def get_manager_dashboard(db: Session = Depends(get_db), current_user: User = De
     ).filter(Worker.status == "Active").group_by(Worker.department).all()
     
     dept_att = [
-        {"department": d[0] or "General", "count": int(d[1] * 0.95)} for d in dept_attendance
+        {"department": d[0] or "General", "count": int(d[1])} for d in dept_attendance
     ]
 
     # 7. Defect Distribution
@@ -80,34 +71,42 @@ def get_manager_dashboard(db: Session = Depends(get_db), current_user: User = De
     defect_distribution = [
         {"type": d[0], "qty": int(d[1])} for d in defects_dist
     ]
-    if not defect_distribution:
-        defect_distribution = [
-            {"type": "Broken Stitch", "qty": 42},
-            {"type": "Oil Mark", "qty": 18},
-            {"type": "Wrong Label", "qty": 12},
-            {"type": "Loose Thread", "qty": 35},
-            {"type": "Fabric Hole", "qty": 8}
-        ]
 
     # 8. Monthly Orders (Sales Orders Volume)
-    # Mock data for orders volume to display in dashboard
-    monthly_orders = [
-        {"month": "Jan", "orders": 45},
-        {"month": "Feb", "orders": 52},
-        {"month": "Mar", "orders": 49},
-        {"month": "Apr", "orders": 63},
-        {"month": "May", "orders": 58},
-        {"month": "Jun", "orders": 74},
-        {"month": "Jul", "orders": 80}
-    ]
+    monthly_orders = []
+    try:
+        from app.models.order import Order
+        from sqlalchemy import extract
+        order_counts = db.query(
+            extract('month', Order.created_at).label('month_num'),
+            func.count(Order.id).label('count')
+        ).group_by('month_num').order_by('month_num').all()
+        
+        month_map = {1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "May", 6: "Jun", 7: "Jul", 8: "Aug", 9: "Sep", 10: "Oct", 11: "Nov", 12: "Dec"}
+        
+        monthly_orders = [
+            {"month": month_map.get(int(r.month_num), "Unknown"), "orders": int(r.count)}
+            for r in order_counts if r.month_num is not None
+        ]
+    except Exception:
+        pass
 
     # 9. Incidents Table
-    incidents = [
-        {"incident": "Fire alarm test", "date": "June 19", "time": "04:00 PM", "section": "Maintenance", "severity": "High", "status": "Pending"},
-        {"incident": "Employee minor injury", "date": "June 10", "time": "10:00 AM", "section": "Cutting", "severity": "High", "status": "In Progress"},
-        {"incident": "Unauthorized access alert", "date": "May 13", "time": "04:00 PM", "section": "Finishing", "severity": "Low", "status": "Solved"},
-        {"incident": "System backup failure", "date": "May 10", "time": "04:00 PM", "section": "Washing", "severity": "Medium", "status": "Pending"}
-    ]
+    incidents = []
+    try:
+        from app.models.machine_breakdown import MachineBreakdown
+        recent_breakdowns = db.query(MachineBreakdown).order_by(MachineBreakdown.breakdown_date.desc()).limit(5).all()
+        for b in recent_breakdowns:
+            incidents.append({
+                "incident": f"Machine breakdown: {b.problem}",
+                "date": b.breakdown_date.strftime("%b %d") if b.breakdown_date else "Unknown",
+                "time": "Active" if b.resolved_date is None else "Resolved",
+                "section": b.machine.machine_name if b.machine else "Machinery",
+                "severity": "High" if b.downtime > 2.0 else "Medium",
+                "status": "Solved" if b.resolved_date is not None else "Pending"
+            })
+    except Exception:
+        pass
 
     return {
         "kpis": {
@@ -135,8 +134,6 @@ def get_hr_dashboard(db: Session = Depends(get_db), current_user: User = Depends
     present = db.query(Attendance).filter(
         and_(Attendance.date == today, Attendance.status == "Present")
     ).count()
-    if total_workers > 0 and present == 0:
-        present = int(total_workers * 0.94)
         
     leaves_approved = db.query(Leave).filter(Leave.status == "Approved").count()
     leaves_pending = db.query(Leave).filter(Leave.status == "Pending").count()
@@ -258,12 +255,5 @@ def get_notifications(db: Session = Depends(get_db), current_user: User = Depend
             "message": f"Critical Stitch defect of {d.quantity} units reported on Line {d.line_id} by operator W{d.worker_id}.",
             "created_at": "30m ago"
         })
-
-    # Default alerts if list is empty
-    if not alerts:
-        alerts = [
-            {"id": "alert-1", "type": "info", "message": "ERP Realtime Dashboard sync is active.", "created_at": "Just Now"},
-            {"id": "alert-2", "type": "warning", "message": "MC-006 JUKI machine scheduled service is pending.", "created_at": "1h ago"}
-        ]
 
     return alerts
