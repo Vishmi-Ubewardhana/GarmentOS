@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import func, and_, desc
+from sqlalchemy import func, and_, desc, case
 from datetime import date, timedelta
 from typing import List, Optional
 
@@ -26,13 +26,14 @@ all_staff = RoleChecker(["manager", "hr_officer", "supervisor", "store_keeper"])
 @router.get("/manager")
 def get_manager_dashboard(db: Session = Depends(get_db), current_user: User = Depends(all_staff)):
     today = date.today()
+    year_start = date(today.year, 1, 1)
     
     # 1. Total Workers
     total_workers = db.query(Worker).filter(Worker.status == "Active").count()
     
     # 2. Present Today
     present_today = db.query(Attendance).filter(
-        and_(Attendance.date == today, Attendance.status == "Present")
+        and_(Attendance.date == today, func.lower(Attendance.status) == "present")
     ).count()
     attendance_rate = round((present_today / total_workers * 100), 1) if total_workers > 0 else 0.0
 
@@ -45,6 +46,13 @@ def get_manager_dashboard(db: Session = Depends(get_db), current_user: User = De
     avg_eff = db.query(func.avg(ProductionEntry.efficiency)).filter(ProductionEntry.date == today).scalar() or 0.0
     avg_eff = round(float(avg_eff), 1)
 
+    pending_leaves = db.query(Leave).filter(Leave.status == "Pending").count()
+
+    ytd_totals = db.query(
+        func.coalesce(func.sum(ProductionEntry.target), 0),
+        func.coalesce(func.sum(ProductionEntry.completed), 0),
+    ).filter(ProductionEntry.date >= year_start, ProductionEntry.date <= today).one()
+
     # 5. Daily Production Trend (Last 12 days)
     trend_entries = db.query(
         ProductionEntry.date, func.sum(ProductionEntry.completed).label("completed")
@@ -54,13 +62,23 @@ def get_manager_dashboard(db: Session = Depends(get_db), current_user: User = De
         {"date": str(t[0]), "qty": int(t[1])} for t in reversed(trend_entries)
     ]
 
-    # 6. Department Attendance
+    # 6. Department attendance based on today's recorded attendance
     dept_attendance = db.query(
-        Worker.department, func.count(Worker.worker_id)
-    ).filter(Worker.status == "Active").group_by(Worker.department).all()
-    
+        Worker.department,
+        func.count(Worker.worker_id),
+        func.sum(case((Attendance.status.in_(["Present", "present", "Late", "late"]), 1), else_=0)),
+    ).outerjoin(Attendance, and_(Attendance.worker_id == Worker.worker_id, Attendance.date == today)).filter(
+        Worker.status == "Active"
+    ).group_by(Worker.department).all()
+
     dept_att = [
-        {"department": d[0] or "General", "count": int(d[1])} for d in dept_attendance
+        {
+            "department": department or "General",
+            "total_workers": int(total or 0),
+            "present_count": int(present or 0),
+            "absent_count": max(int(total or 0) - int(present or 0), 0),
+        }
+        for department, total, present in dept_attendance
     ]
 
     # 7. Defect Distribution
@@ -114,7 +132,10 @@ def get_manager_dashboard(db: Session = Depends(get_db), current_user: User = De
             "present_today": present_today,
             "attendance_rate": attendance_rate,
             "low_stock_count": low_stock,
-            "production_efficiency": avg_eff
+            "production_efficiency": avg_eff,
+            "pending_leaves": pending_leaves,
+            "ytd_target": int(ytd_totals[0] or 0),
+            "ytd_completed": int(ytd_totals[1] or 0),
         },
         "charts": {
             "production_trend": production_trend,

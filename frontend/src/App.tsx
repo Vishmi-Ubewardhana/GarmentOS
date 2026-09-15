@@ -1084,6 +1084,10 @@ function App() {
     try {
       const response = await axios.get('http://127.0.0.1:8000/dashboard/manager')
       setManagerDashboardData(response.data)
+      setLiveWorkers(response.data.kpis.total_workers || 0)
+      setLivePresent(response.data.kpis.present_today || 0)
+      setLiveLowStock(response.data.kpis.low_stock_count || 0)
+      setLiveEfficiency(response.data.kpis.production_efficiency || 0)
     } catch (err) {
       console.error('Error fetching manager dashboard:', err)
     }
@@ -1954,67 +1958,6 @@ function App() {
       clearInterval(announcementTimer)
     }
   }, [])
-
-  // KPI count-up simulation
-  useEffect(() => {
-    if (activeTab === 'dashboard' && token) {
-      setLiveWorkers(0)
-      setLivePresent(0)
-      setLiveLowStock(0)
-      setLiveEfficiency(0)
-
-      let w = 0
-      const wInterval = setInterval(() => {
-        w += 45
-        if (w >= 1245) {
-          setLiveWorkers(1245)
-          clearInterval(wInterval)
-        } else {
-          setLiveWorkers(w)
-        }
-      }, 25)
-
-      let p = 0
-      const pInterval = setInterval(() => {
-        p += 40
-        if (p >= 1180) {
-          setLivePresent(1180)
-          clearInterval(pInterval)
-        } else {
-          setLivePresent(p)
-        }
-      }, 25)
-
-      let l = 0
-      const lInterval = setInterval(() => {
-        l += 1
-        if (l >= 18) {
-          setLiveLowStock(18)
-          clearInterval(lInterval)
-        } else {
-          setLiveLowStock(l)
-        }
-      }, 40)
-
-      let e = 0
-      const eInterval = setInterval(() => {
-        e += 2
-        if (e >= 92) {
-          setLiveEfficiency(92)
-          clearInterval(eInterval)
-        } else {
-          setLiveEfficiency(e)
-        }
-      }, 15)
-
-      return () => {
-        clearInterval(wInterval)
-        clearInterval(pInterval)
-        clearInterval(lInterval)
-        clearInterval(eInterval)
-      }
-    }
-  }, [activeTab, token])
 
   // Load when activeTab or filters change
   useEffect(() => {
@@ -3314,13 +3257,13 @@ function App() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[10px] bg-amber-500/10 border border-amber-500/20 text-amber-500 font-bold px-2 py-1 rounded font-mono uppercase tracking-wider">⚠️ Needs Attention</span>
                     <span className="text-xs text-zinc-400">
-                      Standard operations check complete:
+                      Live data from GarmentOS:
                     </span>
                     <span className="text-xs bg-zinc-950 px-2 py-1 rounded text-zinc-300 font-mono">
                       📉 {liveLowStock} critical stock items low
                     </span>
                     <span className="text-xs bg-zinc-950 px-2 py-1 rounded text-zinc-300 font-mono">
-                      📅 5 pending leaves
+                      📅 {managerDashboardData.kpis.pending_leaves || 0} pending leaves
                     </span>
                   </div>
 
@@ -3340,7 +3283,7 @@ function App() {
                   <div className="md:col-span-5 bg-gradient-to-br from-zinc-900 via-zinc-950 to-zinc-900 border border-zinc-800 p-6 rounded-2xl shadow-xl flex flex-col justify-between h-[180px]">
                     <div className="flex justify-between items-start">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 font-mono">Factory Efficiency</span>
-                      <span className="text-[10px] text-emerald-450 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-full font-mono">↑ 3.2% Target Achieved</span>
+                      <span className="text-[10px] text-zinc-400 font-bold bg-zinc-800 px-2 py-0.5 rounded-full font-mono">Recorded today</span>
                     </div>
                     <div className="my-1.5 flex items-baseline gap-2">
                       <span className="text-6xl font-bold tracking-tight text-white font-heading">{liveEfficiency}%</span>
@@ -3348,8 +3291,8 @@ function App() {
                     </div>
                     <div className="seam-line pt-3 flex justify-between items-center text-xs">
                       <span className="text-zinc-500">Live Telemetry Status</span>
-                      <span className="text-emerald-400 font-mono font-bold flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Running Stable
+                        <span className="text-zinc-300 font-mono font-bold flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-zinc-500"></span> From database
                       </span>
                     </div>
                   </div>
@@ -3379,7 +3322,7 @@ function App() {
                     <div className="bg-zinc-900/50 hover:bg-zinc-900 border border-zinc-850 p-5 rounded-2xl flex flex-col justify-between transition-colors shadow">
                       <div>
                         <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500 block font-mono">Pending Leaves</span>
-                        <span className="text-3xl font-bold text-blue-400 tracking-tight mt-2 block font-mono">5</span>
+                        <span className="text-3xl font-bold text-blue-400 tracking-tight mt-2 block font-mono">{managerDashboardData.kpis.pending_leaves || 0}</span>
                       </div>
                       <span className="text-[9px] text-zinc-500">Requires action</span>
                     </div>
@@ -3398,18 +3341,27 @@ function App() {
                     <div className="space-y-1">
                       <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0 font-mono">Units YTD Overview</h3>
                       <div className="flex items-baseline gap-2">
-                        <span className="text-xl font-bold text-white font-mono">510,495</span>
-                        <span className="text-[9px] text-zinc-500">Target: 600,000 (85% Achieved)</span>
+                        <span className="text-xl font-bold text-white font-mono">{(managerDashboardData.kpis.ytd_completed || 0).toLocaleString()}</span>
+                        <span className="text-[9px] text-zinc-500">Target: {(managerDashboardData.kpis.ytd_target || 0).toLocaleString()}</span>
                       </div>
                     </div>
                     {/* SVG Line chart representing production achievement vs target */}
                     <div className="h-36 flex items-end justify-center relative">
-                      <svg className="w-full h-full" viewBox="0 0 300 150">
-                        {/* Target Line - Blue */}
-                        <path d="M10,120 Q50,110 90,80 T170,50 T250,30 T290,20" fill="none" stroke="#2563eb" strokeWidth="2.5" />
-                        {/* Achievement Line - Amber */}
-                        <path d="M10,130 Q50,125 90,95 T170,70 T250,55 T290,45" fill="none" stroke="#f59e0b" strokeWidth="2.5" />
-                      </svg>
+                      {managerDashboardData.charts.production_trend.length > 0 ? (
+                        <svg className="w-full h-full" viewBox="0 0 300 150" preserveAspectRatio="none">
+                          <polyline
+                            points={managerDashboardData.charts.production_trend.map((point: any, index: number, values: any[]) => {
+                              const max = Math.max(...values.map((value) => value.qty), 1)
+                              const x = 10 + (index * 280) / Math.max(values.length - 1, 1)
+                              const y = 135 - (point.qty / max) * 110
+                              return `${x},${y}`
+                            }).join(' ')}
+                            fill="none" stroke="#f59e0b" strokeWidth="2.5"
+                          />
+                        </svg>
+                      ) : (
+                        <div className="h-full flex items-center justify-center text-xs text-zinc-500">No production entries recorded yet.</div>
+                      )}
                       <div className="absolute bottom-2 left-2 flex gap-4 text-[9px] text-zinc-500 font-mono">
                         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-blue-600 block"></span>Target</span>
                         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-amber-500 block"></span>Achievement</span>
@@ -3421,25 +3373,18 @@ function App() {
                   <div className="md:col-span-7 bg-zinc-900/40 border border-zinc-850 p-5 rounded-2xl space-y-4">
                     <div className="flex justify-between items-center">
                       <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider m-0 font-mono">Realtime Department Overview</h3>
-                      <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded font-mono font-bold">+5% load</span>
+                      <span className="text-[10px] text-zinc-400 bg-zinc-800 px-2 py-0.5 rounded font-mono font-bold">Today's attendance</span>
                     </div>
                     <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
-                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-mono">Cutting Dept</span>
-                        <span className="font-semibold text-white mt-1 block font-mono">Active: 150 • Idle: 12</span>
-                      </div>
-                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
-                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-mono">Sewing Dept</span>
-                        <span className="font-semibold text-white mt-1 block font-mono">Active: 420 • Idle: 15</span>
-                      </div>
-                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
-                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-mono">Quality Checking</span>
-                        <span className="font-semibold text-white mt-1 block font-mono">Active: 85 • Idle: 2</span>
-                      </div>
-                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
-                        <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-mono">Finishing Dept</span>
-                        <span className="font-semibold text-white mt-1 block font-mono">Active: 110 • Idle: 6</span>
-                      </div>
+                      {managerDashboardData.charts.department_attendance.length > 0 ? managerDashboardData.charts.department_attendance.map((department: any) => (
+                        <div key={department.department} className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
+                          <span className="text-zinc-500 block text-[9px] uppercase tracking-wider font-mono">{department.department}</span>
+                          <span className="font-semibold text-white mt-1 block font-mono">Present: {department.present_count} / {department.total_workers}</span>
+                          <span className="text-zinc-500 text-[10px]">Absent: {department.absent_count}</span>
+                        </div>
+                      )) : (
+                        <div className="col-span-2 py-6 text-center text-zinc-500">No department attendance recorded today.</div>
+                      )}
                     </div>
                   </div>
 
@@ -3448,9 +3393,9 @@ function App() {
                 {/* Additional graphics row (empty state collapse) */}
                 <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl text-center flex flex-col items-center justify-center min-h-[140px]">
                   <span className="text-lg">📋</span>
-                  <h4 className="text-xs font-bold text-zinc-350 uppercase tracking-wider mt-2 font-mono">Operations Log Stable</h4>
+                  <h4 className="text-xs font-bold text-zinc-350 uppercase tracking-wider mt-2 font-mono">Operations Log</h4>
                   <p className="text-[10px] text-zinc-500 max-w-sm mt-1 leading-relaxed">
-                    Security systems check complete. 0 critical anomalies logged in the last 24 hours.
+                    {managerDashboardData.incidents.length > 0 ? `${managerDashboardData.incidents.length} recent operational incident(s) recorded.` : 'No incidents recorded in the latest database response.'}
                   </p>
                 </div>
 

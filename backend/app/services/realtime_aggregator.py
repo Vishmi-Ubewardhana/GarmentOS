@@ -44,14 +44,12 @@ class RealtimeAggregator:
         # 1. Fetch Production Line
         line = db.query(ProductionLine).filter(ProductionLine.id == line_id).first()
         if not line:
-            # Fallback if line_id does not exist
-            line_name = f"Line {line_id}"
-            dept_name = "Sewing"
-        else:
-            line_name = line.line_name
-            dept_name = "Sewing"  # Default garment department
-            if line.department_rel:
-                dept_name = line.department_rel.department_name
+            raise ValueError(f"Production line {line_id} was not found")
+
+        line_name = line.line_name
+        if not line.department_rel:
+            raise ValueError(f"Department is not configured for production line {line_id}")
+        dept_name = line.department_rel.department_name
 
         # 2. Active Line Workers & Attendance
         line_worker_ids = [lw.worker_id for lw in db.query(LineWorker).filter(LineWorker.line_id == line_id).all()]
@@ -65,13 +63,12 @@ class RealtimeAggregator:
                     Attendance.status.in_(["Present", "half-day"])
                 )
             ).count()
-            # If attendance has not been recorded yet today, fallback to assigned count
-            no_of_workers = present_count if present_count > 0 else total_assigned_workers
+            no_of_workers = present_count
         else:
-            no_of_workers = line.capacity if (line and line.capacity > 0) else 30
+            raise ValueError(f"No workers are assigned to production line {line_id}")
 
-        # Ensure at least 1 worker to prevent division by zero
-        no_of_workers = max(no_of_workers, 1)
+        if no_of_workers == 0:
+            raise ValueError(f"No workers are recorded as present for production line {line_id} today")
 
         # 3. Targeted Productivity & SMV from Active Orders
         active_entry = db.query(ProductionEntry).filter(
@@ -90,15 +87,20 @@ class RealtimeAggregator:
                 )
             ).first()
 
-        smv = 15.5
-        targeted_productivity = 0.80
+        smv = None
+        targeted_productivity = None
 
         if active_po and active_po.product:
-            smv = float(getattr(active_po.product, "smv", 15.5) or 15.5)
-            target_eff = getattr(active_po, "target_efficiency", 0.80) or 0.80
+            smv = float(getattr(active_po.product, "smv", 0) or 0)
+            target_eff = getattr(active_po, "target_efficiency", None)
+            if target_eff is None:
+                raise ValueError(f"Target productivity is not configured for production order on line {line_id}")
             targeted_productivity = float(target_eff) / 100.0 if float(target_eff) > 1.0 else float(target_eff)
         elif active_entry and active_entry.production_order and active_entry.production_order.product:
-            smv = float(getattr(active_entry.production_order.product, "smv", 15.5) or 15.5)
+            smv = float(getattr(active_entry.production_order.product, "smv", 0) or 0)
+
+        if not smv or not targeted_productivity:
+            raise ValueError(f"No active product and productivity target are configured for production line {line_id}")
 
         # 4. WIP (Work In Progress)
         entries_today = db.query(ProductionEntry).filter(
@@ -113,7 +115,7 @@ class RealtimeAggregator:
             total_completed = sum(e.completed for e in entries_today)
             wip = max(float(total_target - total_completed), 0.0)
         else:
-            wip = 250.0  # Realtime shopfloor WIP baseline standard
+            wip = 0.0
 
         # 5. Machine Downtime & Idle Men
         line_machine_ids = [lm.machine_id for lm in db.query(LineMachine).filter(LineMachine.line_id == line_id).all()]

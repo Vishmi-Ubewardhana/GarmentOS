@@ -46,7 +46,7 @@ export const ProductivityChart: React.FC<ProductivityChartProps> = ({ history })
     .map((item, idx) => ({
       name: `Log ${idx + 1}`,
       expected: Math.round(item.predicted_productivity * 100),
-      actual: item.actual_productivity ? Math.round(item.actual_productivity * 100) : null,
+      actual: item.actual_productivity !== null ? Math.round(item.actual_productivity * 100) : null,
       date: new Date(item.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
     }));
 
