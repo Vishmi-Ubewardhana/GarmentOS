@@ -27,7 +27,8 @@ router = APIRouter()
     response_model=ProductivityResponse
 )
 def predict_productivity(
-    data: ProductivityRequest
+    data: ProductivityRequest,
+    db: Session = Depends(get_db)
 ):
     try:
         raw_prediction = ProductivityPredictor.predict(data)
@@ -46,12 +47,13 @@ def predict_productivity(
             status_str = "Poor"
             risk = "High"
 
-        factors = calculate_factors(data)
-        recommendations = generate_recommendations(data, prediction)
+        factors = ProductivityPredictor.explain(data)
+        recommendations = ProductivityPredictor.generate_recommendations(data, prediction)
+        confidence = ProductivityPredictor.get_confidence(db, data)
 
         return ProductivityResponse(
             predicted_productivity=prediction,
-            confidence=0.89,
+            confidence=confidence,
             status=status_str,
             risk_level=risk,
             factors=factors,
@@ -116,27 +118,29 @@ def predict_productivity_realtime(
             status_str = "Poor"
             risk = "High"
 
-        factors = calculate_factors(data)
-        recommendations = generate_recommendations(data, prediction)
+        factors = ProductivityPredictor.explain(data)
+        recommendations = ProductivityPredictor.generate_recommendations(data, prediction)
+        confidence = ProductivityPredictor.get_confidence(db, data)
 
         # 3. Store prediction in audit history table
         try:
             history_record = PredictionHistory(
-                line_id=line_id,
-                input_data=data.model_dump(),
+                team=str(line_id),
+                department=data.department,
                 predicted_productivity=prediction,
-                status=status_str,
-                risk_level=risk,
-                recommendations=recommendations
+                confidence=confidence,
+                model_version="productivity_xgb_v1.0",
+                predicted_by="System (Realtime Sync)"
             )
             db.add(history_record)
             db.commit()
-        except Exception:
-            db.rollback()  # Non-blocking if table structure differs slightly
+        except Exception as db_err:
+            db.rollback()
+            print(f"Failed to record prediction history audit: {str(db_err)}")
 
         return ProductivityResponse(
             predicted_productivity=prediction,
-            confidence=0.92,
+            confidence=confidence,
             status=status_str,
             risk_level=risk,
             factors=factors,
@@ -151,92 +155,9 @@ def predict_productivity_realtime(
 
 
 # =========================================================
-# FACTOR ANALYSIS
+# CHAT / AI CHAT
 # =========================================================
 
-def calculate_factors(data: ProductivityRequest):
-    factors = []
-
-    if data.no_of_workers > 0:
-        factors.append(
-            FactorImpact(
-                name="Workers",
-                impact=15.0 if data.no_of_workers >= 25 else -10.0,
-                label=f"{data.no_of_workers} Active Line Workers"
-            )
-        )
-
-    if data.idle_time == 0:
-        factors.append(
-            FactorImpact(
-                name="Idle Time",
-                impact=10.0,
-                label="Zero Machine Downtime"
-            )
-        )
-    else:
-        factors.append(
-            FactorImpact(
-                name="Idle Time",
-                impact=-15.0,
-                label=f"{data.idle_time} mins Downtime ({data.idle_men} operators affected)"
-            )
-        )
-
-    if data.over_time > 0:
-        factors.append(
-            FactorImpact(
-                name="Overtime",
-                impact=5.0,
-                label=f"{data.over_time} mins Shift Overtime"
-            )
-        )
-
-    if data.incentive > 0:
-        factors.append(
-            FactorImpact(
-                name="Incentive",
-                impact=12.0,
-                label=f"Active Incentive Tier (${data.incentive})"
-            )
-        )
-
-    if data.no_of_style_change > 0:
-        factors.append(
-            FactorImpact(
-                name="Style Changes",
-                impact=-8.0,
-                label=f"{data.no_of_style_change} Style Changes Today"
-            )
-        )
-
-    return factors
-
-
-# =========================================================
-# RECOMMENDATIONS
-# =========================================================
-
-def generate_recommendations(data: ProductivityRequest, prediction: float):
-    recommendations = []
-
-    if prediction >= 0.90:
-        recommendations.append("Line efficiency exceeds target benchmark. Maintain line balance.")
-    elif prediction >= 0.80:
-        recommendations.append("Productivity within expected operational window.")
-    else:
-        recommendations.append("Immediate supervisor intervention recommended on Line balance.")
-
-    if data.idle_time > 0:
-        recommendations.append(f"Resolve machine maintenance alert on line {data.team} to regain ~{data.idle_time} mins idle capacity.")
-
-    if data.no_of_workers < 20:
-        recommendations.append("Reallocate floater operators to restore optimal sewing line manning.")
-
-    if data.wip > 300:
-        recommendations.append("Work-in-Progress (WIP) build-up detected. Audit bottleneck stations.")
-
-    return recommendations
 
 
 @router.post("/chat", response_model=ChatResponse)
