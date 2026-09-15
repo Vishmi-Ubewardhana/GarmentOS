@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import axios from 'axios'
 import { ProductivityPrediction } from './pages/ProductivityPrediction'
 import { AnalyticsDashboard } from './pages/AnalyticsDashboard'
@@ -60,6 +60,66 @@ const initialFormState: WorkerFormState = {
   salary: '',
   join_date: new Date().toISOString().split('T')[0],
   status: 'Active'
+}
+
+const renderInlineMarkdown = (value: string): ReactNode[] => {
+  return value.split('**').map((part, index) => (
+    index % 2 === 1 ? <strong key={index} className="font-semibold text-white">{part}</strong> : part
+  ))
+}
+
+const renderAgentMessage = (text: string) => {
+  const lines = text.split('\n')
+  const elements: ReactNode[] = []
+  let index = 0
+
+  while (index < lines.length) {
+    const line = lines[index].trim()
+
+    if (!line) {
+      index += 1
+      continue
+    }
+
+    if (line.startsWith('|') && index + 1 < lines.length && lines[index + 1].trim().startsWith('|')) {
+      const tableRows: string[][] = []
+      while (index < lines.length && lines[index].trim().startsWith('|')) {
+        const cells = lines[index].trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim())
+        if (!cells.every((cell) => /^:?-{3,}:?$/.test(cell))) tableRows.push(cells)
+        index += 1
+      }
+      const headers = tableRows.shift() || []
+      elements.push(
+        <div key={`table-${index}`} className="my-3 overflow-x-auto rounded-lg border border-zinc-800">
+          <table className="w-full min-w-[520px] text-left text-[11px]">
+            <thead className="bg-zinc-900 text-zinc-400">
+              <tr>{headers.map((header, cellIndex) => <th key={cellIndex} className="px-2.5 py-2 font-semibold">{renderInlineMarkdown(header)}</th>)}</tr>
+            </thead>
+            <tbody>{tableRows.map((row, rowIndex) => (
+              <tr key={rowIndex} className="border-t border-zinc-800/80 text-zinc-300">
+                {headers.map((_, cellIndex) => <td key={cellIndex} className="px-2.5 py-2 align-top">{renderInlineMarkdown(row[cellIndex] || '')}</td>)}
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )
+      continue
+    }
+
+    if (line.startsWith('### ')) {
+      elements.push(<h3 key={index} className="mt-3 text-sm font-bold text-white">{renderInlineMarkdown(line.slice(4))}</h3>)
+    } else if (line.startsWith('- ') || /^\d+\. /.test(line)) {
+      const content = line.replace(/^(- |\d+\. )/, '')
+      elements.push(<li key={index} className="ml-4 list-disc text-zinc-300">{renderInlineMarkdown(content)}</li>)
+    } else if (line === '---') {
+      elements.push(<hr key={index} className="my-3 border-zinc-800" />)
+    } else {
+      elements.push(<p key={index} className="my-1.5 leading-relaxed">{renderInlineMarkdown(line)}</p>)
+    }
+    index += 1
+  }
+
+  return elements
 }
 
 function App() {
@@ -10487,7 +10547,7 @@ function App() {
                     ? 'bg-gradient-to-tr from-violet-600 to-indigo-650 text-white'
                     : 'bg-zinc-950/60 border border-zinc-850 text-zinc-300 w-full'
                 }`}>
-                  {msg.text}
+                  {msg.text ? renderAgentMessage(msg.text) : null}
                   
                   {/* Tool Call Badges */}
                   {msg.tool_calls && msg.tool_calls.map((tool: any, tIdx: number) => (
@@ -10500,8 +10560,8 @@ function App() {
                         )}
                         <span className="font-mono text-violet-400 font-semibold">{tool.name}</span>
                       </div>
-                      <div className="pl-4 opacity-70 truncate font-mono text-[9px]">
-                        {JSON.stringify(tool.arguments)}
+                      <div className="pl-4 opacity-70 text-[9px]">
+                        {tool.status === 'running' ? 'Checking live factory data...' : 'Live factory data received'}
                       </div>
                     </div>
                   ))}

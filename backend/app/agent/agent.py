@@ -74,7 +74,9 @@ You have access to specialized operational tools:
 
 Operational Directives:
 - Always call the appropriate tool when asked about factory metrics, policies, workers, or machinery.
-- Structure responses clearly for factory managers with bold highlights, metrics, and actionable recommendations.
+- Give a concise manager-friendly answer: start with the result, then explain the meaning, then list the next action.
+- Use short headings and bullets. Prefer readable item summaries over wide Markdown tables unless a comparison truly needs a table.
+- Never repeat the same finding or tool result. Do not expose raw JSON, internal tool arguments, or implementation details.
 - When deadlines or quality are at risk, proactively highlight corrective actions (e.g. assigning floaters, adjusting lines, preventative needle calibration).
 """
 
@@ -419,20 +421,19 @@ def synthesize_fallback_response(query: str, executed_tools: List[Dict[str, Any]
 
         elif name == "get_low_stock_items":
             items = data["items"]
-            table_lines = [
-                "| Item Code | Description | Stock | Safety Min | Deficit | Supplier | Status |",
-                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |"
-            ]
-            for it in items:
-                table_lines.append(
-                    f"| `{it['item_code']}` | {it['item_name']} | **{it['current_stock']} {it['unit']}** | {it['minimum_stock']} | -{it['deficit']} | {it['supplier_name']} | **{it['urgency']}** |"
-                )
-            table_str = "\n".join(table_lines)
+            item_summary = "\n".join(
+                f"- **{it['item_name']}** (`{it['item_code']}`): **{it['current_stock']} {it['unit']} available**, "
+                f"need at least {it['minimum_stock']} {it['unit']} (**{it['deficit']} {it['unit']} short**). "
+                f"Supplier: {it['supplier_name']}. Status: **{it['urgency']}**."
+                for it in items
+            )
             parts.append(
-                f"### 🧵 Low Stock Materials Alert ({data['category_filtered'].capitalize()})\n\n"
-                f"Found **{data['low_stock_count']}** items below reorder threshold (**{data['critical_count']} CRITICAL**):\n\n"
-                f"{table_str}\n\n"
-                f"**Procurement Action:** Automated PO draft notifications sent to respective suppliers to expedite delivery."
+                f"### Low Stock Materials ({data['category_filtered'].capitalize()})\n\n"
+                f"There are **{data['low_stock_count']}** material(s) below the safety minimum. "
+                f"**{data['critical_count']}** require urgent action.\n\n"
+                f"{item_summary}\n\n"
+                f"**What this means:** Current stock is below the minimum needed to keep production supplied.\n\n"
+                f"**Recommended action:** Contact the listed supplier and create a purchase order for at least the shortage quantity."
             )
 
         elif name == "get_today_attendance":
