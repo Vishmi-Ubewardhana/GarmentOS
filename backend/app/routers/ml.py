@@ -161,19 +161,10 @@ def predict_productivity_realtime(
 
 
 @router.post("/chat", response_model=ChatResponse)
-def ask_ai_chat(data: ChatRequest):
-    msg = data.message.lower()
-    reply_str = "I am the AI Operations Assistant. How can I help you optimize the sewing lines today?"
-    
-    if "overtime" in msg or "reduce overtime" in msg:
-        reply_str = "Reducing overtime by 500 minutes on Line 1 will lower predicted fatigue levels, decreasing defect risk from Medium to Low while keeping expected efficiency at a steady 78%."
-    elif "workers" in msg or "add" in msg:
-        reply_str = "Adding 5 workers to Line 2 increases worker count to 50, raising predicted productivity from 73% to 81%. This also helps reduce bottlenecks on bottleneck stations."
-    elif "predict" in msg or "explain" in msg:
-        reply_str = "Based on the current line parameters (Target: 80%, Workers: 45, SMV: 26.5), the XGBoost model expects a productivity of 78.77%. The main constraint is the high Work-in-Progress (WIP) of 1250 units."
-    elif "absent" in msg:
-        reply_str = "Today, 3 workers are absent in the Sewing department. I recommend allocating 2 floaters from the Cutting team to balance the sewing lines."
-    elif "slow" in msg:
-        reply_str = "Line 03 is currently running at 64% efficiency, which is 16% below target. This is caused by a machine breakdown on JUKI MC-002."
-    
-    return ChatResponse(reply=reply_str)
+async def ask_ai_chat(data: ChatRequest):
+    try:
+        from app.agent.agent import GarmentOSAgent
+        resp = await GarmentOSAgent.chat(data.message)
+        return ChatResponse(reply=resp.reply)
+    except Exception:
+        return ChatResponse(reply="I am your GarmentOS AI Operations Assistant. How can I help optimize your production lines today?")

@@ -37,7 +37,12 @@ def engineer_features(df: pd.DataFrame, is_training: bool = False) -> pd.DataFra
     else:
         # live API request: wip is always user-supplied, so never "missing"
         df['wip_missing'] = 0
-        df['month'] = date.today().month
+        if 'production_date' in df.columns and not df['production_date'].isna().all():
+            df['month'] = pd.to_datetime(df['production_date']).dt.month
+        elif 'date' in df.columns and not df['date'].isna().all():
+            df['month'] = pd.to_datetime(df['date']).dt.month
+        else:
+            df['month'] = date.today().month
 
     df['over_time_per_worker'] = df['over_time'] / df['no_of_workers'].replace(0, 1)
     df['incentive_per_worker'] = df['incentive'] / df['no_of_workers'].replace(0, 1)

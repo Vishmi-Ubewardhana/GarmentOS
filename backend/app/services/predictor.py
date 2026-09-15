@@ -1,6 +1,7 @@
 from pathlib import Path
 from datetime import date
 import joblib
+import shap
 import pandas as pd
 from sqlalchemy.orm import Session
 
@@ -29,11 +30,34 @@ if not MODEL_PATH.exists():
 pipeline = joblib.load(MODEL_PATH)
 print(f"Productivity model loaded successfully: {MODEL_PATH}")
 
+
+SHAP_LABELS = {
+    "no_of_workers": "Workers Assigned",
+    "over_time": "Overtime Hours",
+    "incentive": "Financial Incentive",
+    "smv": "Standard Minute Value (SMV)",
+    "wip": "Work-in-Progress (WIP)",
+    "idle_time": "Idle Time Duration",
+    "idle_men": "Idle Workers Count",
+    "no_of_style_change": "Style Changes",
+    "targeted_productivity": "Target Productivity",
+    "quarter": "Production Quarter",
+    "department": "Department",
+    "day": "Production Day",
+    "team": "Team",
+    "wip_missing": "WIP Missing",
+    "month": "Production Month",
+    "over_time_per_worker": "Overtime per Worker",
+    "incentive_per_worker": "Incentive per Worker",
+}
+
 # =========================================================
 # PRODUCTIVITY PREDICTOR
 # =========================================================
 
 class ProductivityPredictor:
+
+    _shap_explainer = None
 
     @staticmethod
     def _to_dict_and_normalize(data) -> dict:
@@ -143,69 +167,55 @@ class ProductivityPredictor:
     @classmethod
     def explain(cls, data) -> list[dict]:
         """
-        Computes marginal drivers of productivity via One-At-a-Time (OAT)
-        attribution relative to baseline operations.
+        Computes model-derived feature contributions with SHAP.
+
+        Contributions are calculated in the model's productivity units and
+        converted to percentage points for the API response. One-hot encoded
+        category contributions are summed back into their source feature.
         """
-        actual_dict = cls._to_dict_and_normalize(data)
-        pred_actual = cls.predict(actual_dict)
+        normalized_dict = cls._to_dict_and_normalize(data)
+        frame = pd.DataFrame([normalized_dict])
+        preprocessor = pipeline.named_steps["preprocess"]
+        model = pipeline.named_steps["model"]
+        transformed = preprocessor.transform(frame)
 
-        # Standard baseline representational vector
-        baseline = {
-            "quarter": "Quarter1",
-            "department": "sweing",
-            "day": "Monday",
-            "team": 1,
-            "targeted_productivity": 0.75,
-            "smv": 22.0,
-            "wip": 500.0,
-            "over_time": 1500,
-            "incentive": 20,
-            "idle_time": 0.0,
-            "idle_men": 0,
-            "no_of_style_change": 0,
-            "no_of_workers": 30.0
-        }
+        if cls._shap_explainer is None:
+            cls._shap_explainer = shap.TreeExplainer(model)
 
-        features_to_explain = {
-            "no_of_workers": "Workers Assigned",
-            "over_time": "Overtime Hours",
-            "incentive": "Financial Incentive",
-            "smv": "Standard Minute Value (SMV)",
-            "wip": "Work-in-Progress (WIP)",
-            "idle_time": "Idle Time Duration",
-            "idle_men": "Idle Workers Count",
-            "no_of_style_change": "Style Changes",
-            "targeted_productivity": "Target Productivity"
-        }
+        shap_values = cls._shap_explainer.shap_values(transformed)
+        if hasattr(shap_values, "values"):
+            shap_values = shap_values.values
+        shap_values = shap_values[0]
 
-        impacts = []
-        for feat, label in features_to_explain.items():
-            temp_dict = actual_dict.copy()
-            temp_dict[feat] = baseline[feat]
+        feature_names = preprocessor.get_feature_names_out()
+        source_features = []
+        for transformed_name in feature_names:
+            source_name = transformed_name.split("__", 1)[-1]
+            for feature in normalized_dict:
+                if source_name == feature or source_name.startswith(f"{feature}_"):
+                    source_name = feature
+                    break
+            source_features.append(source_name)
 
-            # Adjust derived fields dynamically
-            if feat in ["no_of_workers", "over_time", "incentive"]:
-                wks = max(int(temp_dict["no_of_workers"]), 1)
-                temp_dict["over_time_per_worker"] = temp_dict["over_time"] / wks
-                temp_dict["incentive_per_worker"] = temp_dict["incentive"] / wks
-
-            pred_without = cls.predict(temp_dict)
-
-            # Difference in predictions equals feature impact
-            val_impact = pred_actual - pred_without
-            imp_pct = val_impact * 100
-            impacts.append((feat, label, imp_pct))
+        grouped_impacts = {}
+        for source_name, shap_value in zip(source_features, shap_values):
+            grouped_impacts[source_name] = grouped_impacts.get(source_name, 0.0) + float(shap_value)
 
         # Sort by absolute impact size
-        impacts.sort(key=lambda x: abs(x[2]), reverse=True)
+        impacts = sorted(
+            grouped_impacts.items(),
+            key=lambda item: abs(item[1]),
+            reverse=True,
+        )
 
         factors = []
-        for feat, label, imp in impacts:
+        for feat, impact in impacts:
+            imp = impact * 100
             if abs(imp) < 0.05:
                 continue
             sign = "+" if imp > 0 else ""
             factors.append({
-                "name": label,
+                "name": SHAP_LABELS.get(feat, feat.replace("_", " ").title()),
                 "impact": round(imp, 1),
                 "label": f"{sign}{round(imp, 1)}%"
             })

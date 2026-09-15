@@ -1087,49 +1087,106 @@ function App() {
     }
   }
 
-  const handleSendAIChat = (messageText: string) => {
+  const handleSendAIChat = async (messageText: string) => {
     if (!messageText.trim()) return
     const userMsg = { sender: 'user', text: messageText }
     setAiMessages(prev => [...prev, userMsg])
     setAiInput('')
     
-    // Determine the response text
-    let replyText = "I'm analyzing the factory databases. Can you please specify if you'd like to check Production, Inventory, HR details, or download a CSV report?"
-    const q = messageText.toLowerCase()
-
-    if (q.includes("slow") || q.includes("line")) {
-      replyText = "Based on today's logs, Line 3 is currently running at 72% efficiency, which is lower than the target of 85%. This appears to be related to needle breakdown logged on JUKI machine asset MC-006."
-    } else if (q.includes("absent") || q.includes("attendance")) {
-      replyText = `Today's attendance rate is 94.8%. We have 1,180 workers present out of 1,245. Absenteeism is highest in the Sewing department with 15 absentees.`
-    } else if (q.includes("demand") || q.includes("predict")) {
-      replyText = "GarmentOS Predictive Analysis projects Fabric Demand for next month will increase by 8.4% (approx. +1,200 yards) due to incoming holiday seasonal orders from H&M and Zara."
-    } else if (q.includes("low-stock") || q.includes("restock") || q.includes("low stock")) {
-      replyText = `We currently have 18 inventory items below their minimum stock levels. Major shortages: Cotton Fabrics (120 meters left, safety level 500m), Polyester Threads (15 boxes left, safety level 50m).`
-    } else if (q.includes("report") || q.includes("csv")) {
-      replyText = "I have formatted the logs for you. You can download the full Production Progress report, Worker Attendance sheet, or Inventory ledger by clicking 'Historical Reports' on the left sidebar menu."
-    }
-
-    // Trigger sequential loading step simulation
     setIsAiThinking(true)
     setAiThinkingStep("Connecting to GarmentOS Core API...")
 
-    setTimeout(() => {
-      setAiThinkingStep("Analyzing department attendance ledger...")
-    }, 600)
+    // Add empty AI message placeholder
+    setAiMessages(prev => [...prev, { sender: 'ai', text: '', tool_calls: [] }])
+    
+    try {
+      const response = await fetch('http://127.0.0.1:8000/agent/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: messageText })
+      })
 
-    setTimeout(() => {
-      setAiThinkingStep("Checking safety margins of raw stock items...")
-    }, 1200)
+      if (!response.body) throw new Error("No readable stream available")
+      
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder("utf-8")
+      let buffer = ""
 
-    setTimeout(() => {
-      setAiThinkingStep("Running demand projections model...")
-    }, 1800)
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
 
-    setTimeout(() => {
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n\n')
+        buffer = lines.pop() || '' // last incomplete chunk remains in buffer
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const dataStr = line.slice(6)
+            try {
+              const data = JSON.parse(dataStr)
+
+              if (data.type === 'tool_start') {
+                setAiThinkingStep(`Using tool: ${data.tool_name}...`)
+                setAiMessages(prev => {
+                  const newMsgs = [...prev]
+                  const lastMsg = newMsgs[newMsgs.length - 1]
+                  if (!lastMsg.tool_calls) lastMsg.tool_calls = []
+                  lastMsg.tool_calls.push({ name: data.tool_name, arguments: data.arguments, status: 'running' })
+                  return newMsgs
+                })
+              } else if (data.type === 'tool_result') {
+                setAiThinkingStep(`Processing results from ${data.tool_name}...`)
+                setAiMessages(prev => {
+                  const newMsgs = [...prev]
+                  const lastMsg = newMsgs[newMsgs.length - 1]
+                  if (lastMsg.tool_calls) {
+                    const tool = lastMsg.tool_calls.find((t: any) => t.name === data.tool_name && t.status === 'running')
+                    if (tool) {
+                      tool.status = 'completed'
+                      tool.result = data.result
+                    }
+                  }
+                  return newMsgs
+                })
+              } else if (data.type === 'token') {
+                setIsAiThinking(false) // We are now streaming text
+                setAiThinkingStep("")
+                setAiMessages(prev => {
+                  const newMsgs = [...prev]
+                  const lastMsg = newMsgs[newMsgs.length - 1]
+                  lastMsg.text += data.content
+                  return newMsgs
+                })
+              } else if (data.type === 'done') {
+                setIsAiThinking(false)
+                setAiThinkingStep("")
+              } else if (data.type === 'error') {
+                setIsAiThinking(false)
+                setAiThinkingStep("")
+                setAiMessages(prev => {
+                  const newMsgs = [...prev]
+                  const lastMsg = newMsgs[newMsgs.length - 1]
+                  lastMsg.text += `\n\n[Agent Error: ${data.message}]`
+                  return newMsgs
+                })
+              }
+            } catch (err) {
+              console.error("Error parsing SSE JSON:", err, dataStr)
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error("Streaming error:", error)
       setIsAiThinking(false)
       setAiThinkingStep("")
-      setAiMessages(prev => [...prev, { sender: 'ai', text: replyText }])
-    }, 2400)
+      setAiMessages(prev => {
+        const newMsgs = [...prev]
+        newMsgs[newMsgs.length - 1].text += "\n\n[Connection failed]"
+        return newMsgs
+      })
+    }
   }
 
   // --- Phase 4 API Helper Functions ---
@@ -9690,9 +9747,13 @@ function App() {
                             {detailsPrediction.status}
                           </span>
                         </div>
-                        <div className="text-[10px] text-zinc-500">
-                          Confidence: <span className="font-mono text-zinc-300 font-bold">{detailsPrediction.confidence}%</span>
-                        </div>
+                        {detailsPrediction.confidence !== undefined && detailsPrediction.confidence !== null && (
+                          <div className="text-[10px] text-zinc-500">
+                            Confidence: <span className="font-mono text-zinc-300 font-bold">
+                              {detailsPrediction.confidence <= 1 ? (detailsPrediction.confidence * 100).toFixed(1) : detailsPrediction.confidence.toFixed(1)}%
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Recommendations */}
@@ -10420,13 +10481,30 @@ function App() {
           {/* Chat Messages */}
           <div className="flex-1 p-6 overflow-y-auto space-y-4 text-xs">
             {aiMessages.map((msg, idx) => (
-              <div key={idx} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[80%] p-3.5 rounded-2xl leading-relaxed ${
+              <div key={idx} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'} w-full`}>
+                <div className={`max-w-[85%] p-3.5 rounded-2xl leading-relaxed whitespace-pre-wrap break-words ${
                   msg.sender === 'user'
                     ? 'bg-gradient-to-tr from-violet-600 to-indigo-650 text-white'
-                    : 'bg-zinc-950/60 border border-zinc-850 text-zinc-300'
+                    : 'bg-zinc-950/60 border border-zinc-850 text-zinc-300 w-full'
                 }`}>
                   {msg.text}
+                  
+                  {/* Tool Call Badges */}
+                  {msg.tool_calls && msg.tool_calls.map((tool: any, tIdx: number) => (
+                    <div key={tIdx} className="mt-2 text-[10px] bg-zinc-900 border border-zinc-700/50 rounded-lg p-2 text-zinc-400">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        {tool.status === 'running' ? (
+                          <span className="inline-block w-2.5 h-2.5 border border-violet-500 border-t-transparent rounded-full animate-spin"></span>
+                        ) : (
+                          <span className="text-emerald-500">✓</span>
+                        )}
+                        <span className="font-mono text-violet-400 font-semibold">{tool.name}</span>
+                      </div>
+                      <div className="pl-4 opacity-70 truncate font-mono text-[9px]">
+                        {JSON.stringify(tool.arguments)}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             ))}

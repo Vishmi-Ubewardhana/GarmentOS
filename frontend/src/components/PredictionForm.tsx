@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { ProductivityRequest } from '../services/productivityApi';
 
 interface PredictionFormProps {
@@ -17,6 +17,7 @@ export const PredictionForm: React.FC<PredictionFormProps> = ({
   initialValues,
 }) => {
   const [formData, setFormData] = useState<ProductivityRequest>({
+    production_date: initialValues?.production_date || new Date().toISOString().split('T')[0],
     quarter: initialValues?.quarter || 'Quarter 1',
     department: initialValues?.department || 'Sewing',
     day: initialValues?.day || 'Monday',
@@ -31,6 +32,16 @@ export const PredictionForm: React.FC<PredictionFormProps> = ({
     no_of_style_change: initialValues?.no_of_style_change ?? 0,
     no_of_workers: initialValues?.no_of_workers ?? 50,
   });
+
+  useEffect(() => {
+    if (initialValues) {
+      setFormData(prev => ({
+        ...prev,
+        ...initialValues,
+        production_date: initialValues.production_date || prev.production_date || new Date().toISOString().split('T')[0],
+      }));
+    }
+  }, [initialValues]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -119,6 +130,18 @@ export const PredictionForm: React.FC<PredictionFormProps> = ({
       </div>
 
       <div className="grid grid-cols-2 gap-3 text-xs">
+        {/* Production Date */}
+        <div className="col-span-2">
+          <label className="block text-zinc-450 mb-1 font-semibold uppercase tracking-wider text-[9px]">Production Date</label>
+          <input
+            type="date"
+            name="production_date"
+            value={formData.production_date || new Date().toISOString().split('T')[0]}
+            onChange={handleChange}
+            className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-850 text-zinc-300 focus:outline-none focus:border-violet-500 font-mono text-xs"
+          />
+        </div>
+
         {/* Department */}
         <div>
           <label className="block text-zinc-450 mb-1 font-semibold uppercase tracking-wider text-[9px]">Department</label>

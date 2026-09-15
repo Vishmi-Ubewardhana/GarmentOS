@@ -38,6 +38,7 @@ export const ProductivityPrediction: React.FC<ProductivityPredictionProps> = ({
   const [history, setHistory] = useState<PredictionHistoryItem[]>([]);
   const [telemetryInfo, setTelemetryInfo] = useState<string | null>(null);
   const [currentInput, setCurrentInput] = useState<ProductivityRequest>({
+    production_date: new Date().toISOString().split('T')[0],
     quarter: 'Quarter1',
     department: 'Sewing',
     day: 'Monday',

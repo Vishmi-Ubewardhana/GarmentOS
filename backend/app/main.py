@@ -28,8 +28,10 @@ from app.routers.ml import router as ml_router
 from app.routers.prediction import router as prediction_router
 from app.routers.analytics import router as analytics_router
 from app.routers.websocket import router as websocket_router
+from app.routers.agent import router as agent_router
 
 from app.crud.user import seed_demo_users
+from app.services.vector_store import index_knowledge_base
 
 
 
@@ -210,6 +212,13 @@ app.include_router(
     tags=["WebSocket Live Feed"]
 )
 
+# AI Operations Agent
+app.include_router(
+    agent_router,
+    prefix="/agent",
+    tags=["AI Operations Agent"]
+)
+
 
 
 # ============================================================
@@ -223,7 +232,11 @@ def startup_event():
 
     try:
         seed_demo_users(db)
-
+        # Index HR SOPs into ChromaDB
+        try:
+            index_knowledge_base()
+        except Exception as kb_err:
+            print(f"ChromaDB knowledge base startup indexing: {kb_err}")
     finally:
         db.close()
 

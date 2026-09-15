@@ -105,10 +105,14 @@ export const PredictionCard: React.FC<PredictionCardProps> = ({
       </div>
 
       {/* Info row */}
-      <div className="flex justify-between items-center text-[10px] text-zinc-500 bg-zinc-950/40 p-2 rounded-lg border border-zinc-850">
-        <span>Model Confidence</span>
-        <span className="font-mono font-bold text-zinc-300">{prediction.confidence}%</span>
-      </div>
+      {prediction.confidence !== undefined && prediction.confidence !== null && (
+        <div className="flex justify-between items-center text-[10px] text-zinc-500 bg-zinc-950/40 p-2 rounded-lg border border-zinc-850">
+          <span>Model Confidence</span>
+          <span className="font-mono font-bold text-zinc-300">
+            {prediction.confidence <= 1 ? (prediction.confidence * 100).toFixed(1) : prediction.confidence.toFixed(1)}%
+          </span>
+        </div>
+      )}
 
       {/* Target Comparison Grid */}
       <div className="grid grid-cols-3 gap-2 bg-zinc-950 p-3 rounded-xl border border-zinc-850 text-center font-mono">
