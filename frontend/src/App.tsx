@@ -1191,8 +1191,13 @@ function App() {
                 setAiMessages(prev => {
                   const newMsgs = [...prev]
                   const lastMsg = newMsgs[newMsgs.length - 1]
-                  if (!lastMsg.tool_calls) lastMsg.tool_calls = []
-                  lastMsg.tool_calls.push({ name: data.tool_name, arguments: data.arguments, status: 'running' })
+                  newMsgs[newMsgs.length - 1] = {
+                    ...lastMsg,
+                    tool_calls: [
+                      ...(lastMsg.tool_calls || []),
+                      { name: data.tool_name, arguments: data.arguments, status: 'running' }
+                    ]
+                  }
                   return newMsgs
                 })
               } else if (data.type === 'tool_result') {
@@ -1200,12 +1205,11 @@ function App() {
                 setAiMessages(prev => {
                   const newMsgs = [...prev]
                   const lastMsg = newMsgs[newMsgs.length - 1]
-                  if (lastMsg.tool_calls) {
-                    const tool = lastMsg.tool_calls.find((t: any) => t.name === data.tool_name && t.status === 'running')
-                    if (tool) {
-                      tool.status = 'completed'
-                      tool.result = data.result
-                    }
+                  const toolIndex = (lastMsg.tool_calls || []).findIndex((t: any) => t.name === data.tool_name && t.status === 'running')
+                  if (toolIndex !== -1) {
+                    const toolCalls = [...lastMsg.tool_calls]
+                    toolCalls[toolIndex] = { ...toolCalls[toolIndex], status: 'completed', result: data.result }
+                    newMsgs[newMsgs.length - 1] = { ...lastMsg, tool_calls: toolCalls }
                   }
                   return newMsgs
                 })
@@ -1215,7 +1219,7 @@ function App() {
                 setAiMessages(prev => {
                   const newMsgs = [...prev]
                   const lastMsg = newMsgs[newMsgs.length - 1]
-                  lastMsg.text += data.content
+                  newMsgs[newMsgs.length - 1] = { ...lastMsg, text: lastMsg.text + data.content }
                   return newMsgs
                 })
               } else if (data.type === 'done') {
@@ -1227,7 +1231,10 @@ function App() {
                 setAiMessages(prev => {
                   const newMsgs = [...prev]
                   const lastMsg = newMsgs[newMsgs.length - 1]
-                  lastMsg.text += `\n\n[Agent Error: ${data.message}]`
+                  newMsgs[newMsgs.length - 1] = {
+                    ...lastMsg,
+                    text: lastMsg.text + `\n\n[Agent Error: ${data.message}]`
+                  }
                   return newMsgs
                 })
               }
