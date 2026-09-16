@@ -1,5 +1,7 @@
 # GarmentOS AI Agent Guide
 
+For the complete application architecture, frontend features, database areas, setup instructions, and all API endpoints, see [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md).
+
 GarmentOS AI is the factory operations assistant. Ask it a direct question in normal language. It reads the latest data available through the relevant GarmentOS tool, explains the result, and suggests an operational next step.
 
 ## What the Agent Can Do
