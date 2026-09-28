@@ -2331,45 +2331,6 @@ function App() {
     setFormData(prev => ({ ...prev, [name]: value }))
   }
 
-  // Open Modals
-  const openAddModal = () => {
-    setFormData(initialFormState)
-    setSubmitError(null)
-    setIsAddModalOpen(true)
-  }
-
-  const openEditModal = (worker: Worker) => {
-    setSelectedWorkerId(worker.worker_id)
-
-    const departmentMatch = departmentsList.find(d => d.department_name === worker.department)
-    const designationMatch = designationsList.find(d => d.designation_name === worker.designation)
-
-    setFormData({
-      employee_no: worker.employee_no,
-      first_name: worker.first_name,
-      last_name: worker.last_name,
-      gender: worker.gender,
-      date_of_birth: worker.date_of_birth,
-      phone: worker.phone,
-      email: worker.email || '',
-      address: worker.address,
-      department_id: departmentMatch?.department_id?.toString() || '',
-      department: worker.department,
-      designation_id: designationMatch?.designation_id?.toString() || '',
-      designation: worker.designation,
-      salary: String(worker.salary),
-      join_date: worker.join_date,
-      status: worker.status
-    })
-    setSubmitError(null)
-    setIsEditModalOpen(true)
-  }
-
-  const openDeleteModal = (workerId: number) => {
-    setSelectedWorkerId(workerId)
-    setIsDeleteModalOpen(true)
-  }
-
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
