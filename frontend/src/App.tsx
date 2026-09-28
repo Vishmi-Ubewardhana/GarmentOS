@@ -4,7 +4,7 @@ import { ProductivityPrediction } from './pages/ProductivityPrediction'
 import { AnalyticsDashboard } from './pages/AnalyticsDashboard'
 
 const API_BASE_URL = 'http://127.0.0.1:8000/workers'
-const AUTH_URL = 'http://127.0.0.1:8000/auth/login'
+const AUTH_URL = 'https://garmentos-1.onrender.com/auth/login'
 
 // Type definitions
 interface Worker {
