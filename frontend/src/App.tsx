@@ -3,8 +3,8 @@ import axios from 'axios'
 import { ProductivityPrediction } from './pages/ProductivityPrediction'
 import { AnalyticsDashboard } from './pages/AnalyticsDashboard'
 
-const API_BASE_URL = 'http://127.0.0.1:8000/workers'
-const AUTH_URL = 'https://garmentos-1.onrender.com/auth/login'
+const API_BASE_URL = `${import.meta.env.VITE_API_URL}/workers`
+const AUTH_URL = `${import.meta.env.VITE_API_URL}/auth/login`
 
 // Type definitions
 interface Worker {
