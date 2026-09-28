@@ -18,7 +18,8 @@ export const useLiveFeed = () => {
 
     const connect = () => {
       console.log('Connecting to WebSocket live feed...');
-      const ws = new WebSocket('ws://localhost:8000/ws/feed');
+      const wsUrl = `${import.meta.env.VITE_API_URL.replace(/^http/, 'ws')}/ws/feed`;
+      const ws = new WebSocket(wsUrl);
       socketRef.current = ws;
 
       ws.onopen = () => {

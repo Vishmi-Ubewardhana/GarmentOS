@@ -758,7 +758,7 @@ function App() {
       if (attendanceDateFilter) params.date = attendanceDateFilter
       if (attendanceStatusFilter) params.status = attendanceStatusFilter
       
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/attendance/', { params })
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/attendance/`, { params })
       setAttendanceList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -806,9 +806,9 @@ function App() {
       }
 
       if (isEditAttendanceOpen && selectedAttendanceId) {
-        await axios.put(`http://127.0.0.1:8000/attendance/${selectedAttendanceId}`, payload)
+        await axios.put(`${import.meta.env.VITE_API_URL}/attendance/${selectedAttendanceId}`, payload)
       } else {
-        await axios.post('http://127.0.0.1:8000/attendance/', payload)
+        await axios.post(`${import.meta.env.VITE_API_URL}/attendance/`, payload)
       }
 
       setIsAddAttendanceOpen(false)
@@ -830,7 +830,7 @@ function App() {
       const params: any = {}
       if (payrollMonthFilter) params.month = payrollMonthFilter
       if (payrollStatusFilter) params.status = payrollStatusFilter
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/payroll/', { params })
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/payroll/`, { params })
       setPayrollList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -854,7 +854,7 @@ function App() {
         overtime_pay: parseFloat(payrollForm.overtime_pay || '0.00'),
         status: payrollForm.status || 'draft'
       }
-      await axios.post('http://127.0.0.1:8000/payroll/', payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/payroll/`, payload)
       setIsAddPayrollOpen(false)
       fetchPayrolls()
     } catch (err: any) {
@@ -868,7 +868,7 @@ function App() {
   // Handle Payroll Approve / Pay
   const handlePayrollStatusChange = async (id: string, newStatus: string) => {
     try {
-      await axios.put(`http://127.0.0.1:8000/payroll/${id}`, { status: newStatus })
+      await axios.put(`${import.meta.env.VITE_API_URL}/payroll/${id}`, { status: newStatus })
       fetchPayrolls()
     } catch (err: any) {
       console.error(err)
@@ -880,7 +880,7 @@ function App() {
   const handlePayrollDelete = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this payroll record?')) return
     try {
-      await axios.delete(`http://127.0.0.1:8000/payroll/${id}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/payroll/${id}`)
       fetchPayrolls()
     } catch (err: any) {
       console.error(err)
@@ -901,7 +901,7 @@ function App() {
     setAttendanceSubmitting(true)
     setAttendanceSubmitError(null)
     try {
-      await axios.delete(`http://127.0.0.1:8000/attendance/${selectedAttendanceId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/attendance/${selectedAttendanceId}`)
       setIsDeleteAttendanceOpen(false)
       fetchAttendance()
     } catch (err: any) {
@@ -921,7 +921,7 @@ function App() {
       const params: any = {}
       if (departmentSearch) params.search = departmentSearch
       
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/departments/', { params })
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/departments/`, { params })
       setDepartmentsList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -961,9 +961,9 @@ function App() {
       }
 
       if (isEditDepartmentOpen && selectedDepartmentId !== null) {
-        await axios.put(`http://127.0.0.1:8000/departments/${selectedDepartmentId}`, payload)
+        await axios.put(`${import.meta.env.VITE_API_URL}/departments/${selectedDepartmentId}`, payload)
       } else {
-        await axios.post('http://127.0.0.1:8000/departments/', payload)
+        await axios.post(`${import.meta.env.VITE_API_URL}/departments/`, payload)
       }
 
       setIsAddDepartmentOpen(false)
@@ -983,7 +983,7 @@ function App() {
     setDepartmentSubmitting(true)
     setDepartmentSubmitError(null)
     try {
-      await axios.delete(`http://127.0.0.1:8000/departments/${selectedDepartmentId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/departments/${selectedDepartmentId}`)
       setIsDeleteDepartmentOpen(false)
       fetchDepartments()
     } catch (err: any) {
@@ -1004,7 +1004,7 @@ function App() {
       if (designationSearch) params.search = designationSearch
       if (designationDeptFilter) params.department_id = parseInt(designationDeptFilter)
       
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/designations/', { params })
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/designations/`, { params })
       setDesignationsList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -1045,9 +1045,9 @@ function App() {
       }
 
       if (isEditDesignationOpen && selectedDesignationId !== null) {
-        await axios.put(`http://127.0.0.1:8000/designations/${selectedDesignationId}`, payload)
+        await axios.put(`${import.meta.env.VITE_API_URL}/designations/${selectedDesignationId}`, payload)
       } else {
-        await axios.post('http://127.0.0.1:8000/designations/', payload)
+        await axios.post(`${import.meta.env.VITE_API_URL}/designations/`, payload)
       }
 
       setIsAddDesignationOpen(false)
@@ -1067,7 +1067,7 @@ function App() {
     setDesignationSubmitting(true)
     setDesignationSubmitError(null)
     try {
-      await axios.delete(`http://127.0.0.1:8000/designations/${selectedDesignationId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/designations/${selectedDesignationId}`)
       setIsDeleteDesignationOpen(false)
       fetchDesignations()
     } catch (err: any) {
@@ -1082,7 +1082,7 @@ function App() {
   const fetchManagerDashboard = async () => {
     if (!token) return
     try {
-      const response = await axios.get('http://127.0.0.1:8000/dashboard/manager')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/dashboard/manager`)
       setManagerDashboardData(response.data)
       setLiveWorkers(response.data.kpis.total_workers || 0)
       setLivePresent(response.data.kpis.present_today || 0)
@@ -1096,7 +1096,7 @@ function App() {
   const fetchHRDashboard = async () => {
     if (!token) return
     try {
-      const response = await axios.get('http://127.0.0.1:8000/dashboard/hr')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/dashboard/hr`)
       setHRDashboardData(response.data)
     } catch (err) {
       console.error('Error fetching HR dashboard:', err)
@@ -1106,7 +1106,7 @@ function App() {
   const fetchStorekeeperDashboard = async () => {
     if (!token) return
     try {
-      const response = await axios.get('http://127.0.0.1:8000/dashboard/storekeeper')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/dashboard/storekeeper`)
       setStorekeeperDashboardData(response.data)
     } catch (err) {
       console.error('Error fetching Storekeeper dashboard:', err)
@@ -1116,7 +1116,7 @@ function App() {
   const fetchSupervisorDashboard = async () => {
     if (!token) return
     try {
-      const response = await axios.get('http://127.0.0.1:8000/dashboard/supervisor')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/dashboard/supervisor`)
       setSupervisorDashboardData(response.data)
     } catch (err) {
       console.error('Error fetching Supervisor dashboard:', err)
@@ -1126,7 +1126,7 @@ function App() {
   const fetchNotifications = async () => {
     if (!token) return
     try {
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/dashboard/notifications')
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/dashboard/notifications`)
       setNotificationsList(response.data)
     } catch (err) {
       console.error('Error fetching notifications:', err)
@@ -1135,7 +1135,7 @@ function App() {
 
   const handleDownloadReport = async (reportType: string) => {
     try {
-      const response = await axios.get(`http://127.0.0.1:8000/reports/${reportType}/download`, {
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/reports/${reportType}/download`, {
         responseType: 'blob'
       })
       const url = window.URL.createObjectURL(new Blob([response.data]))
@@ -1164,7 +1164,7 @@ function App() {
     setAiMessages(prev => [...prev, { sender: 'ai', text: '', tool_calls: [] }])
     
     try {
-      const response = await fetch('http://127.0.0.1:8000/agent/chat/stream', {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/agent/chat/stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: messageText })
@@ -1270,7 +1270,7 @@ function App() {
       const params: any = {}
       if (productionSearch) params.search = productionSearch
       if (productionStatusFilter) params.status = productionStatusFilter
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/production/', { params })
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/production/`, { params })
       setProductionOrders(response.data)
     } catch (err: any) {
       console.error(err)
@@ -1282,7 +1282,7 @@ function App() {
 
   const fetchProducts = async () => {
     try {
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/production/products')
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/production/products`)
       setProductsList(response.data)
     } catch (err) {
       console.error('Error fetching products:', err)
@@ -1291,7 +1291,7 @@ function App() {
 
   const fetchCustomerOrders = async () => {
     try {
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/production/customer-orders')
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/production/customer-orders`)
       setCustomerOrdersList(response.data)
     } catch (err) {
       console.error('Error fetching customer orders:', err)
@@ -1300,7 +1300,7 @@ function App() {
 
   const fetchProductionDashboard = async () => {
     try {
-      const response = await axios.get('http://127.0.0.1:8000/production/dashboard')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/production/dashboard`)
       setProductionDashboard(response.data)
     } catch (err) {
       console.error('Error fetching production dashboard:', err)
@@ -1309,7 +1309,7 @@ function App() {
 
   const fetchProductionReports = async () => {
     try {
-      const response = await axios.get('http://127.0.0.1:8000/production/reports')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/production/reports`)
       setProductionReports(response.data)
     } catch (err) {
       console.error('Error fetching production reports:', err)
@@ -1331,7 +1331,7 @@ function App() {
         remarks: productionOrderForm.remarks || null
       }
       
-      await axios.post('http://127.0.0.1:8000/production/', payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/production/`, payload)
       setIsAddProductionOrderOpen(false)
       fetchProductionOrders()
       fetchProductionDashboard()
@@ -1347,7 +1347,7 @@ function App() {
   const handleProductionDelete = async (poId: string) => {
     if (!window.confirm('Are you sure you want to delete this production order?')) return
     try {
-      await axios.delete(`http://127.0.0.1:8000/production/${poId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/production/${poId}`)
       fetchProductionOrders()
       fetchProductionDashboard()
       fetchProductionReports()
@@ -1373,7 +1373,7 @@ function App() {
         remarks: productionEntryForm.remarks || null
       }
       
-      await axios.post('http://127.0.0.1:8000/production/entries', payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/production/entries`, payload)
       setIsLogProductionEntryOpen(false)
       fetchProductionOrders()
       fetchProductionDashboard()
@@ -1391,7 +1391,7 @@ function App() {
     if (!token) return
     setProductionLinesLoading(true)
     try {
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/production-lines/')
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/production-lines/`)
       setProductionLinesList(response.data)
     } catch (err) {
       console.error('Error fetching production lines:', err)
@@ -1414,10 +1414,10 @@ function App() {
       }
       
       if (isAddLineOpen) {
-        await axios.post('http://127.0.0.1:8000/production-lines/', payload)
+        await axios.post(`${import.meta.env.VITE_API_URL}/production-lines/`, payload)
         setIsAddLineOpen(false)
       } else {
-        await axios.put(`http://127.0.0.1:8000/production-lines/${selectedLineId}`, payload)
+        await axios.put(`${import.meta.env.VITE_API_URL}/production-lines/${selectedLineId}`, payload)
         setIsEditLineOpen(false)
       }
       fetchProductionLines()
@@ -1432,7 +1432,7 @@ function App() {
   const handleLineDelete = async (lineId: number) => {
     if (!window.confirm('Are you sure you want to delete this production line?')) return
     try {
-      await axios.delete(`http://127.0.0.1:8000/production-lines/${lineId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/production-lines/${lineId}`)
       fetchProductionLines()
     } catch (err: any) {
       console.error(err)
@@ -1442,7 +1442,7 @@ function App() {
 
   const handleAssignWorker = async (lineId: number, workerId: number) => {
     try {
-      await axios.post(`http://127.0.0.1:8000/production-lines/${lineId}/assign-worker`, null, { params: { worker_id: workerId } })
+      await axios.post(`${import.meta.env.VITE_API_URL}/production-lines/${lineId}/assign-worker`, null, { params: { worker_id: workerId } })
       fetchProductionLines()
     } catch (err: any) {
       console.error(err)
@@ -1453,7 +1453,7 @@ function App() {
   const handleRemoveWorker = async (lineId: number, workerId: number) => {
     if (!window.confirm('Remove this worker from this production line?')) return
     try {
-      await axios.delete(`http://127.0.0.1:8000/production-lines/${lineId}/remove-worker/${workerId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/production-lines/${lineId}/remove-worker/${workerId}`)
       fetchProductionLines()
     } catch (err: any) {
       console.error(err)
@@ -1463,7 +1463,7 @@ function App() {
 
   const handleAssignMachine = async (lineId: number, machineId: string) => {
     try {
-      await axios.post(`http://127.0.0.1:8000/production-lines/${lineId}/assign-machine`, null, { params: { machine_id: machineId } })
+      await axios.post(`${import.meta.env.VITE_API_URL}/production-lines/${lineId}/assign-machine`, null, { params: { machine_id: machineId } })
       fetchProductionLines()
       fetchMachines() // Refresh status
     } catch (err: any) {
@@ -1475,7 +1475,7 @@ function App() {
   const handleRemoveMachine = async (lineId: number, machineId: string) => {
     if (!window.confirm('Remove this machine from this production line?')) return
     try {
-      await axios.delete(`http://127.0.0.1:8000/production-lines/${lineId}/remove-machine/${machineId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/production-lines/${lineId}/remove-machine/${machineId}`)
       fetchProductionLines()
       fetchMachines() // Refresh status
     } catch (err: any) {
@@ -1490,7 +1490,7 @@ function App() {
     setDefectsLoading(true)
     setDefectsError(null)
     try {
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/defects/')
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/defects/`)
       setDefectsList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -1502,7 +1502,7 @@ function App() {
 
   const fetchDefectReports = async () => {
     try {
-      const response = await axios.get('http://127.0.0.1:8000/defects/reports')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/defects/reports`)
       setDefectReports(response.data)
     } catch (err) {
       console.error(err)
@@ -1527,7 +1527,7 @@ function App() {
         remarks: defectForm.remarks || null
       }
       
-      await axios.post('http://127.0.0.1:8000/defects/', payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/defects/`, payload)
       setIsAddDefectOpen(false)
       fetchDefects()
       fetchDefectReports()
@@ -1542,7 +1542,7 @@ function App() {
   const handleDefectDelete = async (defectId: string) => {
     if (!window.confirm('Delete this defect record?')) return
     try {
-      await axios.delete(`http://127.0.0.1:8000/defects/${defectId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/defects/${defectId}`)
       fetchDefects()
       fetchDefectReports()
     } catch (err: any) {
@@ -1557,7 +1557,7 @@ function App() {
     setMachinesLoading(true)
     setMachinesError(null)
     try {
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/machines/')
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/machines/`)
       setMachinesList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -1569,7 +1569,7 @@ function App() {
 
   const fetchMachineDashboard = async () => {
     try {
-      const response = await axios.get('http://127.0.0.1:8000/machines/dashboard')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/machines/dashboard`)
       setMachineDashboard(response.data)
     } catch (err) {
       console.error(err)
@@ -1594,10 +1594,10 @@ function App() {
       }
       
       if (isAddMachineOpen) {
-        await axios.post('http://127.0.0.1:8000/machines/', payload)
+        await axios.post(`${import.meta.env.VITE_API_URL}/machines/`, payload)
         setIsAddMachineOpen(false)
       } else {
-        await axios.put(`http://127.0.0.1:8000/machines/${selectedMachineId}`, payload)
+        await axios.put(`${import.meta.env.VITE_API_URL}/machines/${selectedMachineId}`, payload)
         setIsEditMachineOpen(false)
       }
       fetchMachines()
@@ -1614,7 +1614,7 @@ function App() {
   const handleMachineDelete = async (machineId: string) => {
     if (!window.confirm('Are you sure you want to delete this machine?')) return
     try {
-      await axios.delete(`http://127.0.0.1:8000/machines/${machineId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/machines/${machineId}`)
       fetchMachines()
       fetchMachineDashboard()
       fetchProductionLines()
@@ -1636,7 +1636,7 @@ function App() {
         description: maintenanceForm.description || null,
         next_maintenance: maintenanceForm.next_maintenance || null
       }
-      await axios.post(`http://127.0.0.1:8000/machines/${selectedMachineId}/maintenance`, payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/machines/${selectedMachineId}/maintenance`, payload)
       setIsLogMaintenanceOpen(false)
       fetchMachines()
       fetchMachineDashboard()
@@ -1660,7 +1660,7 @@ function App() {
         downtime: parseFloat(breakdownForm.downtime || '0.0'),
         resolved_date: breakdownForm.resolved_date || null
       }
-      await axios.post(`http://127.0.0.1:8000/machines/${selectedMachineId}/breakdown`, payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/machines/${selectedMachineId}/breakdown`, payload)
       setIsLogBreakdownOpen(false)
       fetchMachines()
       fetchMachineDashboard()
@@ -1683,7 +1683,7 @@ function App() {
       if (suppliersStatusFilter) params.status = suppliersStatusFilter
       if (suppliersCountryFilter) params.country = suppliersCountryFilter
       
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/suppliers/', { params })
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/suppliers/`, { params })
       setSuppliersList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -1701,14 +1701,14 @@ function App() {
     try {
       const payload = { ...supplierForm }
       if (isAddSupplierOpen) {
-        await axios.post('http://127.0.0.1:8000/suppliers/', payload)
+        await axios.post(`${import.meta.env.VITE_API_URL}/suppliers/`, payload)
         setIsAddSupplierOpen(false)
       } else {
-        await axios.put(`http://127.0.0.1:8000/suppliers/${selectedSupplierId}`, payload)
+        await axios.put(`${import.meta.env.VITE_API_URL}/suppliers/${selectedSupplierId}`, payload)
         setIsEditSupplierOpen(false)
         if (selectedSupplierId === selectedSupplier?.id) {
           // Refresh active profile view
-          const details = await axios.get(`http://127.0.0.1:8000/suppliers/${selectedSupplierId}`)
+          const details = await axios.get(`${import.meta.env.VITE_API_URL}/suppliers/${selectedSupplierId}`)
           setSelectedSupplier(details.data)
         }
       }
@@ -1725,7 +1725,7 @@ function App() {
   const handleSupplierDelete = async (supplierId: string) => {
     if (!window.confirm('Are you sure you want to deactivate this supplier? (This is a soft delete)')) return
     try {
-      await axios.delete(`http://127.0.0.1:8000/suppliers/${supplierId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/suppliers/${supplierId}`)
       fetchSuppliers()
       if (selectedSupplierId === supplierId) {
         setIsSupplierProfileOpen(false)
@@ -1743,12 +1743,12 @@ function App() {
     setSupplierSubmitting(true)
     setSupplierSubmitError(null)
     try {
-      await axios.put(`http://127.0.0.1:8000/suppliers/${selectedSupplierId}/rate`, ratingForm)
+      await axios.put(`${import.meta.env.VITE_API_URL}/suppliers/${selectedSupplierId}/rate`, ratingForm)
       setIsRateSupplierOpen(false)
       fetchSuppliers()
       if (selectedSupplierId === selectedSupplier?.id) {
         // Refresh profile
-        const details = await axios.get(`http://127.0.0.1:8000/suppliers/${selectedSupplierId}`)
+        const details = await axios.get(`${import.meta.env.VITE_API_URL}/suppliers/${selectedSupplierId}`)
         setSelectedSupplier(details.data)
       }
     } catch (err: any) {
@@ -1768,7 +1768,7 @@ function App() {
       const params: any = {}
       if (purchaseSearch) params.search = purchaseSearch
       if (purchaseStatusFilter) params.status = purchaseStatusFilter
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/purchase-orders', { params })
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/purchase-orders`, { params })
       setPurchaseOrdersList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -1782,7 +1782,7 @@ function App() {
   const fetchPurchaseDashboard = async () => {
     if (!token) return
     try {
-      const response = await axios.get('http://127.0.0.1:8000/purchase-orders/dashboard')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/purchase-orders/dashboard`)
       setPurchaseDashboard(response.data)
     } catch (err) {
       console.error(err)
@@ -1792,7 +1792,7 @@ function App() {
   // Fetch Single PO Details
   const fetchPODetails = async (poId: string) => {
     try {
-      const response = await axios.get(`http://127.0.0.1:8000/purchase-orders/${poId}`)
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/purchase-orders/${poId}`)
       setSelectedPO(response.data)
     } catch (err) {
       console.error('Error fetching PO details:', err)
@@ -1819,7 +1819,7 @@ function App() {
         items: itemsPayload
       }
       
-      await axios.post('http://127.0.0.1:8000/purchase-orders', payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/purchase-orders`, payload)
       setIsAddPOOpen(false)
       fetchPurchaseOrders()
       fetchPurchaseDashboard()
@@ -1835,7 +1835,7 @@ function App() {
   const handlePOApprove = async (poId: string) => {
     if (!window.confirm('Are you sure you want to approve this purchase order?')) return
     try {
-      await axios.post(`http://127.0.0.1:8000/purchase-orders/${poId}/approve`)
+      await axios.post(`${import.meta.env.VITE_API_URL}/purchase-orders/${poId}/approve`)
       fetchPurchaseOrders()
       fetchPODetails(poId)
       fetchPurchaseDashboard()
@@ -1850,7 +1850,7 @@ function App() {
     const reason = window.prompt('Enter reason for rejection:')
     if (reason === null) return
     try {
-      await axios.post(`http://127.0.0.1:8000/purchase-orders/${poId}/reject`, null, { params: { remarks: reason } })
+      await axios.post(`${import.meta.env.VITE_API_URL}/purchase-orders/${poId}/reject`, null, { params: { remarks: reason } })
       fetchPurchaseOrders()
       fetchPODetails(poId)
       fetchPurchaseDashboard()
@@ -1872,7 +1872,7 @@ function App() {
       if (inventoryWarehouseFilter) params.warehouse_id = inventoryWarehouseFilter
       if (inventoryLowStockFilter) params.low_stock = true
       
-      const response = await axios.get<any[]>('http://127.0.0.1:8000/inventory/items', { params })
+      const response = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/inventory/items`, { params })
       setInventoryList(response.data)
     } catch (err: any) {
       console.error(err)
@@ -1903,7 +1903,7 @@ function App() {
         remarks: receiptForm.remarks
       }
       
-      await axios.post(`http://127.0.0.1:8000/purchase-orders/${selectedPOId}/receive`, payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/purchase-orders/${selectedPOId}/receive`, payload)
       setIsLogReceiptOpen(false)
       fetchPurchaseOrders()
       fetchPODetails(selectedPOId)
@@ -1930,7 +1930,7 @@ function App() {
         status: paymentForm.status
       }
       
-      await axios.post(`http://127.0.0.1:8000/purchase-payments`, payload, { params: { purchase_order_id: selectedPOId } })
+      await axios.post(`${import.meta.env.VITE_API_URL}/purchase-payments`, payload, { params: { purchase_order_id: selectedPOId } })
       setIsLogPaymentOpen(false)
       fetchPurchaseOrders()
       fetchPODetails(selectedPOId)
@@ -2013,7 +2013,7 @@ function App() {
   const fetchInventoryDashboard = async () => {
     if (!token) return
     try {
-      const response = await axios.get('http://127.0.0.1:8000/inventory/dashboard')
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/inventory/dashboard`)
       setInventoryDashboard(response.data)
     } catch (err) {
       console.error('Error fetching inventory dashboard:', err)
@@ -2024,7 +2024,7 @@ function App() {
   const fetchInventoryHistory = async (itemId: number) => {
     if (!token) return
     try {
-      const response = await axios.get(`http://127.0.0.1:8000/inventory/items/${itemId}/transactions`)
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/inventory/items/${itemId}/transactions`)
       setHistoryList(response.data)
     } catch (err) {
       console.error('Error fetching item transaction history:', err)
@@ -2058,10 +2058,10 @@ function App() {
       
       if (isAddItemOpen) {
         payload.current_stock = parseInt(inventoryForm.current_stock)
-        await axios.post('http://127.0.0.1:8000/inventory/items', payload)
+        await axios.post(`${import.meta.env.VITE_API_URL}/inventory/items`, payload)
         setIsAddItemOpen(false)
       } else {
-        await axios.put(`http://127.0.0.1:8000/inventory/items/${selectedItemId}`, payload)
+        await axios.put(`${import.meta.env.VITE_API_URL}/inventory/items/${selectedItemId}`, payload)
         setIsEditItemOpen(false)
       }
       fetchInventoryItems()
@@ -2078,7 +2078,7 @@ function App() {
   const handleInventoryDelete = async (itemId: number) => {
     if (!window.confirm('Are you sure you want to delete this inventory item? (This is a soft delete)')) return
     try {
-      await axios.delete(`http://127.0.0.1:8000/inventory/items/${itemId}`)
+      await axios.delete(`${import.meta.env.VITE_API_URL}/inventory/items/${itemId}`)
       fetchInventoryItems()
       fetchInventoryDashboard()
     } catch (err: any) {
@@ -2102,7 +2102,7 @@ function App() {
         remarks: transactionForm.remarks || null
       }
       
-      await axios.post(`http://127.0.0.1:8000/inventory/items/${selectedItemId}/transactions`, payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/inventory/items/${selectedItemId}/transactions`, payload)
       setIsStockTransactionOpen(false)
       fetchInventoryItems()
       fetchInventoryDashboard()
@@ -2120,7 +2120,7 @@ function App() {
     setLeavesLoading(true)
     setLeavesError(null)
     try {
-      const url = userRole === 'worker' ? 'http://127.0.0.1:8000/leaves/my-leaves' : 'http://127.0.0.1:8000/leaves/report'
+      const url = userRole === 'worker' ? `${import.meta.env.VITE_API_URL}/leaves/my-leaves` : `${import.meta.env.VITE_API_URL}/leaves/report`
       const params: any = {}
       if (userRole !== 'worker' && leaveStatusFilter) params.status = leaveStatusFilter
       
@@ -2158,13 +2158,13 @@ function App() {
   const fetchLeaveStats = async () => {
     if (!token) return
     try {
-      const todayRes = await axios.get<any[]>('http://127.0.0.1:8000/leaves/today')
+      const todayRes = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/leaves/today`)
       setTodayOnLeaveCount(todayRes.data.length)
       
-      const pendingRes = await axios.get<any[]>('http://127.0.0.1:8000/leaves/pending')
+      const pendingRes = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/leaves/pending`)
       setPendingLeaveCount(pendingRes.data.length)
       
-      const statsRes = await axios.get<any[]>('http://127.0.0.1:8000/leaves/department-stats')
+      const statsRes = await axios.get<any[]>(`${import.meta.env.VITE_API_URL}/leaves/department-stats`)
       setLeaveStatsDept(statsRes.data)
     } catch (err) {
       console.error('Error fetching leave stats:', err)
@@ -2200,7 +2200,7 @@ function App() {
         payload.worker_id = parseInt(leaveForm.worker_id)
       }
 
-      await axios.post('http://127.0.0.1:8000/leaves/apply', payload)
+      await axios.post(`${import.meta.env.VITE_API_URL}/leaves/apply`, payload)
       setIsApplyLeaveOpen(false)
       fetchLeaves()
       fetchLeaveStats()
@@ -2217,7 +2217,7 @@ function App() {
     if (!window.confirm('Are you sure you want to cancel this leave request?')) return
     setLeavesLoading(true)
     try {
-      await axios.put(`http://127.0.0.1:8000/leaves/cancel/${leaveId}`)
+      await axios.put(`${import.meta.env.VITE_API_URL}/leaves/cancel/${leaveId}`)
       fetchLeaves()
       fetchLeaveStats()
     } catch (err: any) {
@@ -2232,7 +2232,7 @@ function App() {
   const handleLeaveApprove = async (leaveId: number) => {
     setLeavesLoading(true)
     try {
-      await axios.put(`http://127.0.0.1:8000/leaves/${leaveId}/approve`)
+      await axios.put(`${import.meta.env.VITE_API_URL}/leaves/${leaveId}/approve`)
       fetchLeaves()
       fetchLeaveStats()
     } catch (err: any) {
@@ -2247,7 +2247,7 @@ function App() {
   const handleLeaveReject = async (leaveId: number) => {
     setLeavesLoading(true)
     try {
-      await axios.put(`http://127.0.0.1:8000/leaves/${leaveId}/reject`)
+      await axios.put(`${import.meta.env.VITE_API_URL}/leaves/${leaveId}/reject`)
       fetchLeaves()
       fetchLeaveStats()
     } catch (err: any) {
@@ -2281,7 +2281,7 @@ function App() {
       console.error(err)
 
       if (err.code === 'ERR_NETWORK') {
-        setLoginError('Unable to reach the backend server. Start the API on http://127.0.0.1:8000 and try again.')
+        setLoginError(`Unable to reach the backend server. Start the API on ${import.meta.env.VITE_API_URL} and try again.`)
       } else if (err.response?.data?.detail) {
         setLoginError(err.response.data.detail)
       } else {
@@ -2314,7 +2314,7 @@ function App() {
       console.error(err)
 
       if (err.code === 'ERR_NETWORK') {
-        setLoginError('Unable to reach the backend server. Start the API on http://127.0.0.1:8000 and try again.')
+        setLoginError(`Unable to reach the backend server. Start the API on ${import.meta.env.VITE_API_URL} and try again.`)
       } else if (err.response?.data?.detail) {
         setLoginError(err.response.data.detail)
       } else {
@@ -6016,7 +6016,7 @@ function App() {
                                   setDetailsPrediction(null)
                                   setDetailsSaved(false)
                                   try {
-                                    const res = await axios.get(`http://127.0.0.1:8000/production/${po.id}`)
+                                    const res = await axios.get(`${import.meta.env.VITE_API_URL}/production/${po.id}`)
                                     setSelectedProductionOrder(res.data)
                                     setIsProductionOrderDetailsOpen(true)
                                   } catch (err) {
@@ -6452,7 +6452,7 @@ function App() {
                                       const newStatus = window.prompt('Update Status (Reworked, Rejected, Closed):', 'Reworked')
                                       if (newStatus) {
                                         try {
-                                          await axios.put(`http://127.0.0.1:8000/defects/${defect.id}`, { status: newStatus })
+                                          await axios.put(`${import.meta.env.VITE_API_URL}/defects/${defect.id}`, { status: newStatus })
                                           fetchDefects()
                                           fetchDefectReports()
                                         } catch (err) {
@@ -9718,7 +9718,7 @@ function App() {
                             no_of_style_change: 0,
                             no_of_workers: 52.0
                           };
-                          const response = await axios.post('http://127.0.0.1:8000/ml/predict', payload);
+                          const response = await axios.post(`${import.meta.env.VITE_API_URL}/ml/predict`, payload);
                           setDetailsPrediction(response.data);
                         } catch (err) {
                           console.error(err);
@@ -9791,7 +9791,7 @@ function App() {
                               confidence: detailsPrediction.confidence,
                               predicted_by: userEmail || 'manager@garmentos.com'
                             };
-                            await axios.post('http://127.0.0.1:8000/predictions/', payload);
+                            await axios.post(`${import.meta.env.VITE_API_URL}/predictions/`, payload);
                             setDetailsSaved(true);
                           } catch (err) {
                             console.error(err);
