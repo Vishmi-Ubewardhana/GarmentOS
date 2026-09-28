@@ -2391,9 +2391,8 @@ function App() {
     }
   }
 
-  // Role Access Rules
-  const canEdit = userRole === 'manager' || userRole === 'hr_officer'
-  const isBlocked = userRole === 'store_keeper'
+ // Role Access Rules
+const isBlocked = userRole === 'store_keeper'
 
   // Computed metrics
   const activeCount = workers.filter(w => w.status === 'Active').length
